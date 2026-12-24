@@ -1,0 +1,76 @@
+# Cash Tycoon settings. After editing, run:  /tycoon reload
+# If you changed positions or blocks, also run:  /tycoon redraw <base>
+#
+# Positions are x,y,z measured from the middle of the base floor.
+#   x: -10 (west) to 10 (east)   z: -10 (north/back) to 10 (south/front)
+#   y: 0 is the floor, 1 is the first block above it, 8 is the highest
+
+starting-cash: 0
+pvp-in-bases: false
+floor: SMOOTH_STONE
+
+# Pads are 3x3 and set into the floor. Step on one to use it.
+claim-pad: 0,0,8
+collector-pad: 0,0,3
+
+# Each upgrade:
+#   price     what it costs
+#   income    dollars per second it adds
+#   requires  upgrade that must be bought first (leave out for none)
+#   button    middle of its 3x3 buy pad
+#   build     "corner corner BLOCK" boxes that appear when it is bought
+#   drops     (optional) item that falls, and where it falls from
+upgrades:
+  dropper1:
+    name: Iron Dropper
+    price: 0
+    income: 1
+    button: -6,0,-3
+    build:
+      - "-7,1,-9 -5,4,-9 IRON_BLOCK"
+      - "-6,4,-8 -6,4,-8 dropper[facing=down]"
+      - "-6,1,-8 -6,1,-8 HOPPER"
+    drops: { item: IRON_NUGGET, from: "-6,3,-8" }
+  dropper2:
+    name: Gold Dropper
+    price: 30
+    income: 3
+    requires: dropper1
+    button: 0,0,-3
+    build:
+      - "-1,1,-9 1,4,-9 GOLD_BLOCK"
+      - "0,4,-8 0,4,-8 dropper[facing=down]"
+      - "0,1,-8 0,1,-8 HOPPER"
+    drops: { item: GOLD_NUGGET, from: "0,3,-8" }
+  walls:
+    name: Base Walls
+    price: 150
+    income: 1
+    requires: dropper2
+    button: -6,0,4
+    build:
+      - "-10,1,-10 10,4,-10 STONE_BRICKS"
+      - "-10,1,-9 -10,4,10 STONE_BRICKS"
+      - "10,1,-9 10,4,10 STONE_BRICKS"
+      - "-9,1,10 -3,4,10 STONE_BRICKS"
+      - "3,1,10 9,4,10 STONE_BRICKS"
+  dropper3:
+    name: Diamond Dropper
+    price: 400
+    income: 10
+    requires: walls
+    button: 6,0,-3
+    build:
+      - "5,1,-9 7,4,-9 DIAMOND_BLOCK"
+      - "6,4,-8 6,4,-8 dropper[facing=down]"
+      - "6,1,-8 6,1,-8 HOPPER"
+    drops: { item: DIAMOND, from: "6,3,-8" }
+  vault:
+    name: Money Vault
+    price: 1500
+    income: 25
+    requires: dropper3
+    button: 5,0,4
+    build:
+      - "8,1,3 9,3,5 GOLD_BLOCK"
+      - "8,4,3 9,4,5 SEA_LANTERN"
