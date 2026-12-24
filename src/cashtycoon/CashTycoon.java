@@ -31,7 +31,9 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
     @Override public void onEnable() {
         saveDefaultConfig();
         try {
+            addLevelsToOldConfig();
             settings = readSettings();
+            settings.warnings().forEach(getLogger()::warning);
             loadData();
             loaded = true;
         } catch (Exception e) {
@@ -42,6 +44,11 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
         getServer().getPluginManager().registerEvents(this, this);
         getCommand("tycoon").setExecutor(this);
         getCommand("tycoon").setTabCompleter(this);
+        // Repaint pads once worlds are up, so bases from older versions get the new ones.
+        getServer().getScheduler().runTask(this, () -> bases.values().forEach(b -> {
+            World w = getServer().getWorld(b.world);
+            if (w != null) drawPads(b, w);
+        }));
         getServer().getScheduler().runTaskTimer(this, this::everySecond, 20, 20);
         getLogger().info("Ready: " + settings.upgrades().size() + " upgrades, " + bases.size() + " bases");
     }
@@ -53,6 +60,19 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
     }
 
     // ---- settings and saving ----
+
+    /** Configs from before levels existed get the new section added at the end; everything else stays as edited. */
+    private void addLevelsToOldConfig() throws Exception {
+        File f = new File(getDataFolder(), "config.yml");
+        YamlConfiguration c = new YamlConfiguration();
+        c.load(f);
+        if (c.contains("levels")) return;
+        try (InputStream in = getResource("config.yml")) {
+            String text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            Files.writeString(f.toPath(), "\n\n" + text.substring(text.indexOf("# --- Levels ---")), StandardOpenOption.APPEND);
+        }
+        getLogger().info("Added the new levels section to config.yml");
+    }
 
     private Settings readSettings() throws Exception {
         YamlConfiguration c = new YamlConfiguration();
@@ -68,6 +88,18 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
                 Material m = Material.matchMaterial(u.dropItem());
                 if (m == null || !m.isItem() || m.isAir()) throw new IllegalArgumentException("upgrades." + u.id() + ".drops: unknown item " + u.dropItem());
             }
+        }
+        Levels l = s.levels();
+        List<String> blocks = new ArrayList<>(l.floors());
+        blocks.add(l.walls());
+        l.looks().forEach(k -> blocks.add(k.block()));
+        for (String b : blocks) {
+            try { Bukkit.createBlockData(blockName(b)); }
+            catch (IllegalArgumentException e) { throw new IllegalArgumentException("levels: unknown block " + b); }
+        }
+        for (Look k : l.looks()) {
+            Material m = Material.matchMaterial(k.item());
+            if (m == null || !m.isItem() || m.isAir()) throw new IllegalArgumentException("levels.looks: unknown item " + k.item());
         }
         return s;
     }
@@ -91,6 +123,9 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
             b.cash = c.getLong("cash");
             b.collector = c.getLong("collector");
             b.owned.addAll(c.getStringList("upgrades"));
+            b.level = Math.max(1, c.getInt("level", 1));
+            b.levelDroppers = Math.max(0, c.getInt("level-droppers"));
+            b.boosts = Math.max(0, c.getInt("overdrives"));
             bases.put(id, b);
         }
     }
@@ -103,6 +138,7 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
             if (b.owner != null) { c.set("owner", b.owner.toString()); c.set("owner-name", b.ownerName); }
             c.set("cash", b.cash); c.set("collector", b.collector);
             c.set("upgrades", new ArrayList<>(b.owned));
+            c.set("level", b.level); c.set("level-droppers", b.levelDroppers); c.set("overdrives", b.boosts);
         }
         try {
             // Write beside the real file and swap, so a crash can't leave half a save.
@@ -136,19 +172,37 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
     }
 
     private void dropItems(Base b, World w) {
+        Set<Integer> near = levelsInView(b, w);
+        if (near.isEmpty()) return;
         for (String id : b.owned) {
             Upgrade u = settings.upgrades().get(id);
-            if (u == null || u.dropItem() == null) continue;
-            Location at = at(b, w, u.dropFrom()).add(0.5, 0.2, 0.5);
-            if (!at.isChunkLoaded()) continue;
-            Item item = w.dropItem(at, new ItemStack(Material.matchMaterial(u.dropItem())), i -> {
-                i.setPersistent(false);
-                i.setCanPlayerPickup(false);
-                i.setCanMobPickup(false);
-                i.setVelocity(new org.bukkit.util.Vector());
-            });
-            getServer().getScheduler().runTaskLater(this, item::remove, 15);
+            if (u != null && u.dropItem() != null && near.contains(1)) dropItem(b, w, 1, u.dropFrom(), u.dropItem());
         }
+        for (int l : near)
+            for (int i = 0; i < b.droppersOn(settings, l); i++)
+                dropItem(b, w, l, Layout.dropFrom(i), settings.levels().look(l, i).item());
+    }
+    private void dropItem(Base b, World w, int level, Pos from, String material) {
+        Location at = at(b, w, level, from).add(0.5, 0.2, 0.5);
+        if (!at.isChunkLoaded()) return;
+        Item item = w.dropItem(at, new ItemStack(Material.matchMaterial(material)), i -> {
+            i.setPersistent(false);
+            i.setCanPlayerPickup(false);
+            i.setCanMobPickup(false);
+            i.setVelocity(new org.bukkit.util.Vector());
+        });
+        getServer().getScheduler().runTaskLater(this, item::remove, 15);
+    }
+    /** Levels someone is on or next to. Only these drop items, so tall towers don't cause lag. */
+    private static Set<Integer> levelsInView(Base b, World w) {
+        Set<Integer> out = new HashSet<>();
+        for (Player p : w.getPlayers()) {
+            Location at = p.getLocation();
+            if (Math.abs(at.getX() - b.x) > 40 || Math.abs(at.getZ() - b.z) > 40) continue;
+            int l = 1 + Math.floorDiv(at.getBlockY() - b.y - 1, Layout.LEVEL);
+            for (int i = l - 1; i <= l + 1; i++) if (i >= 1 && i <= b.level) out.add(i);
+        }
+        return out;
     }
 
     private void updateSigns(Base b, World w) {
@@ -157,12 +211,34 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
         for (Upgrade u : settings.upgrades().values())
             sign(b, w, "u:" + u.id(), u.button(), !b.available(u) ? null
                     : u.name() + "\n" + (u.price() == 0 ? "FREE" : "$" + money(u.price())) + "  (+$" + money(u.income()) + "/s)", NamedTextColor.GOLD);
+        for (int l = 1; l <= b.level; l++) {
+            if (l > 1) sign(b, w, l, "collector" + l, Layout.COLLECTOR, "Collect $" + money(b.collector), NamedTextColor.GREEN);
+            sign(b, w, l, "elevator" + l, elevatorPad(l), b.level < 2 ? null
+                    : "Elevator - Level " + l + "\nJump: up   Sneak: down", NamedTextColor.AQUA);
+            sign(b, w, l, "next" + l, nextPad(l), l != b.level || !b.readyForNext(settings) ? null
+                    : nextName(b, w) + "\n$" + money(b.nextPrice(settings)), NamedTextColor.LIGHT_PURPLE);
+            if (l < 2) continue;
+            for (int i = 0; i < settings.levels().slots().size(); i++)
+                sign(b, w, l, "drop" + l + "-" + i, Layout.dropperPad(i), !forSale(b, l, i) ? null
+                        : settings.levels().look(l, i).name() + " Dropper\n$" + money(Base.dropperPrice(settings, l, i))
+                        + "  (+$" + money(Base.dropperIncome(settings, l, i)) + "/s)", NamedTextColor.GOLD);
+        }
+    }
+    private Pos elevatorPad(int level) { return level == 1 ? settings.levels().elevator() : Layout.ELEVATOR; }
+    private Pos nextPad(int level) { return level == 1 ? settings.levels().next() : Layout.NEXT; }
+    private static int maxLevel(Base b, World w) { return Math.max(1, (w.getMaxHeight() - b.y) / Layout.LEVEL); }
+    private static String nextName(Base b, World w) {
+        return b.level < maxLevel(b, w) ? "Level " + (b.level + 1) : "Overdrive " + (b.boosts + 1) + " (+10% cash)";
+    }
+    private boolean forSale(Base b, int level, int i) {
+        return b.owner != null && level == b.level && i == b.levelDroppers && i < settings.levels().slots().size();
     }
 
-    private void sign(Base b, World w, String key, Pos pos, String text, NamedTextColor color) {
+    private void sign(Base b, World w, String key, Pos pos, String text, NamedTextColor color) { sign(b, w, 1, key, pos, text, color); }
+    private void sign(Base b, World w, int level, String key, Pos pos, String text, NamedTextColor color) {
         String k = b.id + "/" + key;
         TextDisplay d = signs.get(k);
-        Location at = at(b, w, pos).add(0.5, 2.6, 0.5);
+        Location at = at(b, w, level, pos).add(0.5, 2.6, 0.5);
         if (text == null || !at.isChunkLoaded()) { if (d != null) { d.remove(); signs.remove(k); } return; }
         if (d == null || !d.isValid()) {
             d = w.spawn(at, TextDisplay.class, t -> { t.setPersistent(false); t.setBillboard(Display.Billboard.CENTER); });
@@ -177,34 +253,65 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
 
     // ---- building ----
 
+    private static Location at(Base b, World w, int level, Pos p) { return at(b, w, p).add(0, (level - 1) * Layout.LEVEL, 0); }
     private static Location at(Base b, World w, Pos p) { return new Location(w, b.x + p.x(), b.y + p.y(), b.z + p.z()); }
 
-    private void fill(Base b, World w, Box box) {
+    private void fill(Base b, World w, Box box) { fill(b, w, 1, box); }
+    private void fill(Base b, World w, int level, Box box) {
+        int up = (level - 1) * Layout.LEVEL;
         BlockData data = Bukkit.createBlockData(blockName(box.block()));
         for (int x = box.a().x(); x <= box.b().x(); x++)
             for (int y = box.a().y(); y <= box.b().y(); y++)
                 for (int z = box.a().z(); z <= box.b().z(); z++)
-                    w.getBlockAt(b.x + x, b.y + y, b.z + z).setBlockData(data, false);
+                    w.getBlockAt(b.x + x, b.y + up + y, b.z + z).setBlockData(data, false);
     }
-    private void pad(Base b, World w, Pos p, String block) {
-        fill(b, w, new Box(new Pos(p.x() - 1, 0, p.z() - 1), new Pos(p.x() + 1, 0, p.z() + 1), block));
+    private void pad(Base b, World w, Pos p, String block) { pad(b, w, 1, p, block); }
+    private void pad(Base b, World w, int level, Pos p, String block) {
+        fill(b, w, level, new Box(new Pos(p.x() - 1, 0, p.z() - 1), new Pos(p.x() + 1, 0, p.z() + 1), block));
     }
     private void drawPads(Base b, World w) {
+        for (int l = 1; l <= b.level; l++) drawLevelPads(b, w, l);
         for (Upgrade u : settings.upgrades().values())
             pad(b, w, u.button(), b.available(u) ? "LIME_CONCRETE" : settings.floor());
         pad(b, w, settings.claim(), b.owner == null ? "LIGHT_BLUE_CONCRETE" : "BLUE_CONCRETE");
         pad(b, w, settings.collector(), "EMERALD_BLOCK");
     }
-    private boolean redraw(Base b) {
+    private void drawLevelPads(Base b, World w, int l) {
+        String floor = l == 1 ? settings.floor() : settings.levels().floor(l);
+        pad(b, w, l, nextPad(l), l == b.level && b.readyForNext(settings) ? "MAGENTA_CONCRETE" : floor);
+        pad(b, w, l, elevatorPad(l), b.level > 1 ? "IRON_BLOCK" : floor);
+        if (l == 1) return;
+        pad(b, w, l, Layout.COLLECTOR, "EMERALD_BLOCK");
+        for (int i = 0; i < Layout.DROPPER_X.length; i++) pad(b, w, l, Layout.dropperPad(i), forSale(b, l, i) ? "LIME_CONCRETE" : floor);
+    }
+    private void buildLevel(Base b, World w, int l) {
+        Layout.shell(settings.levels().floor(l), settings.levels().walls()).forEach(box -> fill(b, w, l, box));
+        Layout.stairs().forEach(box -> fill(b, w, l - 1, box));
+        for (int i = 0; i < b.droppersOn(settings, l); i++) buildDropper(b, w, l, i);
+    }
+    private void buildDropper(Base b, World w, int l, int i) {
+        Layout.dropper(i, settings.levels().look(l, i).block()).forEach(box -> fill(b, w, l, box));
+    }
+    /** Blocks already standing where the next level would go. */
+    private static int inTheWay(Base b, World w) {
+        int from = Math.max(b.level * Layout.LEVEL, Settings.HEIGHT + 1), count = 0, h = Settings.HALF;
+        for (int y = from; y < (b.level + 1) * Layout.LEVEL; y++) for (int x = -h; x <= h; x++) for (int z = -h; z <= h; z++)
+            if (!w.getBlockAt(b.x + x, b.y + y, b.z + z).getType().isAir()) count++;
+        return count;
+    }
+    private boolean redraw(Base b) { return redraw(b, b.level); }
+    private boolean redraw(Base b, int oldLevel) {
         World w = getServer().getWorld(b.world);
         if (w == null) return false;
         int h = Settings.HALF;
-        fill(b, w, new Box(new Pos(-h, 1, -h), new Pos(h, Settings.HEIGHT, h), "AIR"));
+        int top = oldLevel == 1 ? Settings.HEIGHT : Math.max(Settings.HEIGHT, oldLevel * Layout.LEVEL - 1);
+        fill(b, w, new Box(new Pos(-h, 1, -h), new Pos(h, top, h), "AIR"));
         fill(b, w, new Box(new Pos(-h, 0, -h), new Pos(h, 0, h), settings.floor()));
         for (String id : b.owned) {
             Upgrade u = settings.upgrades().get(id);
             if (u != null) u.build().forEach(box -> fill(b, w, box));
         }
+        for (int l = 2; l <= b.level; l++) buildLevel(b, w, l);
         drawPads(b, w);
         return true;
     }
@@ -217,18 +324,56 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
         Player p = e.getPlayer();
         Location to = e.getTo();
         Base b = baseAt(to.getWorld().getName(), to.getBlockX(), to.getBlockY(), to.getBlockZ());
-        String pad = b == null || to.getBlockY() != b.y + 1 ? null : padAt(b, to.getBlockX() - b.x, to.getBlockZ() - b.z);
-        String key = pad == null ? null : b.id + "/" + pad;
+        int level = b == null ? 0 : levelAt(b, to);
+        String pad = level == 0 ? null : padAt(b, level, to.getBlockX() - b.x, to.getBlockZ() - b.z);
+        String key = pad == null ? null : b.id + "/" + level + "/" + pad;
         String before = key == null ? standingOn.remove(p.getUniqueId()) : standingOn.put(p.getUniqueId(), key);
-        if (key != null && !key.equals(before)) step(p, b, pad);
+        if (key != null && !key.equals(before)) step(p, b, level, pad);
     }
-    private String padAt(Base b, int x, int z) {
+    /** Which level's floor these feet are on, or 0 for none. */
+    private static int levelAt(Base b, Location at) {
+        int up = at.getBlockY() - b.y - 1;
+        int level = 1 + up / Layout.LEVEL;
+        return up < 0 || up % Layout.LEVEL != 0 || level > b.level ? 0 : level;
+    }
+    private String padAt(Base b, int level, int x, int z) {
+        if (level > 1) {
+            if (Layout.COLLECTOR.padCovers(x, z)) return "collector";
+            for (int i = 0; i < Layout.DROPPER_X.length; i++) if (Layout.dropperPad(i).padCovers(x, z)) return "drop:" + i;
+        } else {
+            String ground = groundPadAt(x, z);
+            if (ground != null) return ground;
+        }
+        return nextPad(level).padCovers(x, z) ? "next" : null;
+    }
+    private String groundPadAt(int x, int z) {
         if (settings.claim().padCovers(x, z)) return "claim";
         if (settings.collector().padCovers(x, z)) return "collector";
         for (Upgrade u : settings.upgrades().values()) if (u.button().padCovers(x, z)) return "u:" + u.id();
         return null;
     }
-    private void step(Player p, Base b, String pad) {
+    // ---- elevators ----
+
+    @EventHandler(ignoreCancelled = true) public void onJump(com.destroystokyo.paper.event.player.PlayerJumpEvent e) { ride(e.getPlayer(), e.getFrom(), 1); }
+    @EventHandler(ignoreCancelled = true) public void onSneak(PlayerToggleSneakEvent e) { if (e.isSneaking()) ride(e.getPlayer(), e.getPlayer().getLocation(), -1); }
+
+    private void ride(Player p, Location from, int step) {
+        Base b = baseAt(from.getWorld().getName(), from.getBlockX(), from.getBlockY(), from.getBlockZ());
+        int level = b == null ? 0 : levelAt(b, from), to = level + step;
+        if (level == 0 || to < 1 || to > b.level || !elevatorPad(level).padCovers(from.getBlockX() - b.x, from.getBlockZ() - b.z)) return;
+        goTo(p, b, from.getWorld(), to);
+    }
+    private void goTo(Player p, Base b, World w, int level) {
+        Location to = at(b, w, level, elevatorPad(level)).add(0.5, 1, 0.5);
+        to.setYaw(p.getLocation().getYaw());
+        to.setPitch(p.getLocation().getPitch());
+        p.setFallDistance(0);
+        p.teleportAsync(to);
+        p.sendActionBar(Component.text("Level " + level, NamedTextColor.AQUA));
+        p.playSound(to, Sound.BLOCK_NOTE_BLOCK_BELL, 1, 1);
+    }
+
+    private void step(Player p, Base b, int level, String pad) {
         World w = p.getWorld();
         if (pad.equals("claim")) {
             if (b.owner != null) return;
@@ -245,21 +390,53 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
             if (got == 0) return;
             say(p, "Collected $" + money(got) + ". You have $" + money(b.cash) + ".", NamedTextColor.GREEN);
             p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1, 1);
+        } else if (pad.startsWith("drop:")) {
+            int i = Integer.parseInt(pad.substring(5));
+            if (!forSale(b, level, i)) return;
+            String name = settings.levels().look(level, i).name() + " Dropper";
+            long price = Base.dropperPrice(settings, level, i);
+            if (b.buyDropper(settings) != Base.Buy.OK) { tooPoor(p, b, name, price); return; }
+            buildDropper(b, w, level, i);
+            drawLevelPads(b, w, level);
+            bought(p, name + "! +$" + money(Base.dropperIncome(settings, level, i)) + "/s");
+        } else if (pad.equals("next")) {
+            if (level != b.level || !b.readyForNext(settings)) return;
+            String name = nextName(b, w);
+            long price = b.nextPrice(settings);
+            int max = maxLevel(b, w);
+            if (b.cash < price) { tooPoor(p, b, name, price); return; }
+            if (b.level < max && inTheWay(b, w) > 0) {
+                say(p, "Something is built where " + name + " goes. Clear the space above your base first.", NamedTextColor.RED);
+                return;
+            }
+            if (b.buyNext(settings, max) != Base.Buy.OK) return;
+            if (b.level > level) {
+                buildLevel(b, w, b.level);
+                drawLevelPads(b, w, level);
+                drawLevelPads(b, w, b.level);
+                bought(p, name + "! Take the stairs, or jump on the iron elevator pad.");
+            } else bought(p, name + "! You now earn $" + money(b.income(settings)) + "/s");
         } else {
             Upgrade u = settings.upgrades().get(pad.substring(2));
             switch (b.buy(u)) {
                 case OWNED, LOCKED -> { return; }
-                case TOO_POOR -> { say(p, u.name() + " costs $" + money(u.price()) + ". You need $" + money(u.price() - b.cash) + " more.", NamedTextColor.RED); return; }
+                case TOO_POOR -> { tooPoor(p, b, u.name(), u.price()); return; }
                 case OK -> {
                     u.build().forEach(box -> fill(b, w, box));
                     drawPads(b, w);
-                    say(p, "Bought " + u.name() + "! +$" + money(u.income()) + "/s", NamedTextColor.GOLD);
-                    p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1, 1);
+                    bought(p, u.name() + "! +$" + money(u.income()) + "/s");
                 }
             }
         }
         updateSigns(b, w);
         saveData();
+    }
+    private static void tooPoor(Player p, Base b, String what, long price) {
+        say(p, what + " costs $" + money(price) + ". You need $" + money(price - b.cash) + " more.", NamedTextColor.RED);
+    }
+    private static void bought(Player p, String what) {
+        say(p, "Bought " + what, NamedTextColor.GOLD);
+        p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1, 1);
     }
     @EventHandler public void onQuit(PlayerQuitEvent e) { standingOn.remove(e.getPlayer().getUniqueId()); }
 
@@ -277,6 +454,12 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
     @EventHandler(ignoreCancelled = true) public void onMobEdit(EntityChangeBlockEvent e) { if (blocked(e.getEntity() instanceof Player p ? p : null, e.getBlock())) e.setCancelled(true); }
     @EventHandler(ignoreCancelled = true) public void onExplode(EntityExplodeEvent e) { e.blockList().removeIf(k -> blocked(null, k)); }
     @EventHandler(ignoreCancelled = true) public void onBlockExplode(BlockExplodeEvent e) { e.blockList().removeIf(k -> blocked(null, k)); }
+
+    @EventHandler(ignoreCancelled = true) public void onSpawn(CreatureSpawnEvent e) {
+        if (e.getSpawnReason() == CreatureSpawnEvent.SpawnReason.NATURAL && e.getEntity() instanceof Enemy && blocked(null, e.getLocation().getBlock())) e.setCancelled(true);
+    }
+    /** Keeps the falling display items out of the hoppers, where players could take them. */
+    @EventHandler(ignoreCancelled = true) public void onHopper(org.bukkit.event.inventory.InventoryPickupItemEvent e) { if (blocked(null, e.getItem().getLocation().getBlock())) e.setCancelled(true); }
 
     @EventHandler(ignoreCancelled = true) public void onHit(EntityDamageByEntityEvent e) {
         if (settings.pvp() || !(e.getEntity() instanceof Player victim)) return;
@@ -301,10 +484,20 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
                 if (w == null) { say(s, "You don't have a base yet.", NamedTextColor.RED); return true; }
                 ((Player) s).teleportAsync(at(b, w, settings.claim()).add(0.5, 1, 0.5));
             }
+            case "level" -> {
+                Base b = s instanceof Player p ? baseOf(p.getUniqueId()) : null;
+                World w = b == null ? null : getServer().getWorld(b.world);
+                if (w == null) { say(s, "You don't have a base yet.", NamedTextColor.RED); return true; }
+                int n = 0;
+                try { n = Integer.parseInt(a[1]); } catch (RuntimeException ignored) { }
+                if (n < 1 || n > b.level) { say(s, "Use /tycoon level <1 to " + b.level + ">", NamedTextColor.RED); return true; }
+                goTo((Player) s, b, w, n);
+            }
             case "create" -> create(s, a);
             case "reload" -> {
                 try {
                     settings = readSettings();
+                    settings.warnings().forEach(t -> say(s, t, NamedTextColor.YELLOW));
                     signs.values().forEach(Entity::remove);
                     signs.clear();
                     say(s, "Reloaded. If you moved pads or changed blocks, run /tycoon redraw <base>.", NamedTextColor.GREEN);
@@ -312,7 +505,7 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
             }
             case "list" -> {
                 if (bases.isEmpty()) say(s, "No bases yet. Stand somewhere open and run /tycoon create <name>.", NamedTextColor.YELLOW);
-                for (Base b : bases.values()) say(s, b.id + ": " + (b.owner == null ? "free" : b.ownerName + ", $" + money(b.cash))
+                for (Base b : bases.values()) say(s, b.id + ": " + (b.owner == null ? "free" : b.ownerName + ", level " + b.level + ", $" + money(b.cash))
                         + " at " + b.x + " " + b.y + " " + b.z + " in " + b.world, NamedTextColor.YELLOW);
             }
             case "give" -> {
@@ -334,14 +527,16 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
                     say(s, "Deleted " + b.id + ". Its blocks are still there.", NamedTextColor.GREEN);
                     return true;
                 }
+                int oldLevel = b.level;
                 if (sub.equals("reset")) b.clear();
                 removeSigns(b);
-                boolean ok = redraw(b);
+                boolean ok = redraw(b, oldLevel);
                 saveData();
                 say(s, ok ? "Done: " + sub + " " + b.id : "World " + b.world + " isn't loaded, so its blocks weren't redrawn.", ok ? NamedTextColor.GREEN : NamedTextColor.RED);
             }
             default -> {
                 say(s, "/tycoon home - go to your base", NamedTextColor.YELLOW);
+                say(s, "/tycoon level <number> - go to one of your levels", NamedTextColor.YELLOW);
                 if (admin) say(s, "Admin: create <name>, list, reset <base>, redraw <base>, delete <base>, give <player> <amount>, reload", NamedTextColor.YELLOW);
             }
         }
@@ -380,7 +575,7 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
     @Override public List<String> onTabComplete(CommandSender s, Command c, String label, String[] a) {
         boolean admin = s.hasPermission("tycoon.admin");
         Collection<String> options = List.of();
-        if (a.length == 1) options = admin ? List.of("home", "help", "create", "list", "reset", "redraw", "delete", "give", "reload") : List.of("home", "help");
+        if (a.length == 1) options = admin ? List.of("home", "help", "level", "create", "list", "reset", "redraw", "delete", "give", "reload") : List.of("home", "help", "level");
         else if (a.length == 2 && admin && Set.of("reset", "redraw", "delete").contains(a[0])) options = bases.keySet();
         else if (a.length == 2 && a[0].equals("give")) return null;
         String typed = a[a.length - 1].toLowerCase(Locale.ROOT);
@@ -390,13 +585,21 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
     // ---- helpers ----
 
     private Base baseAt(String w, int x, int y, int z) {
-        for (Base b : bases.values()) if (b.contains(w, x, y, z)) return b;
-        return null;
+        Base found = null;
+        for (Base b : bases.values()) if (b.contains(w, x, y, z) && (found == null || b.y > found.y)) found = b;
+        return found;
     }
     private Base baseOf(UUID id) {
         for (Base b : bases.values()) if (id.equals(b.owner)) return b;
         return null;
     }
-    private static String money(long n) { return String.format(Locale.US, "%,d", n); }
+    static String money(long n) {
+        if (n < 1_000_000) return String.format(Locale.US, "%,d", n);
+        String[] names = {"M", "B", "T", "Qa", "Qi"};
+        double v = n / 1e6;
+        int i = 0;
+        while (v >= 1000 && i < names.length - 1) { v /= 1000; i++; }
+        return String.format(Locale.US, "%.2f", Math.floor(v * 100) / 100) + names[i];
+    }
     private static void say(CommandSender s, String text, NamedTextColor color) { s.sendMessage(Component.text(text, color)); }
 }

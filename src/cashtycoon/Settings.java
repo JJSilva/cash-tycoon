@@ -4,7 +4,8 @@ import java.util.*;
 import org.bukkit.configuration.ConfigurationSection;
 
 /** Config, parsed and checked up front so a typo is reported instead of breaking the game. */
-record Settings(long startingCash, boolean pvp, String floor, Pos claim, Pos collector, Map<String, Upgrade> upgrades) {
+record Settings(long startingCash, boolean pvp, String floor, Pos claim, Pos collector, Map<String, Upgrade> upgrades,
+                Levels levels, List<String> warnings) {
     static final int HALF = 10, HEIGHT = 8;
 
     record Pos(int x, int y, int z) {
@@ -25,6 +26,14 @@ record Settings(long startingCash, boolean pvp, String floor, Pos claim, Pos col
     record Box(Pos a, Pos b, String block) {}
     record Upgrade(String id, String name, long price, long income, String requires, Pos button, List<Box> build,
                    String dropItem, Pos dropFrom) {}
+
+    record Slot(long price, long income) {}
+    record Look(String name, String block, String item) {}
+    record Levels(long floorPrice, double priceGrowth, double incomeGrowth, Pos next, Pos elevator, String walls,
+                  List<String> floors, List<Slot> slots, List<Look> looks) {
+        Look look(int level, int i) { return looks.get(((level - 2) * slots.size() + i) % looks.size()); }
+        String floor(int level) { return floors.get((level - 2) % floors.size()); }
+    }
 
     static Settings load(ConfigurationSection c) {
         Pos claim = pad(c.getString("claim-pad"), "claim-pad");
@@ -70,8 +79,52 @@ record Settings(long startingCash, boolean pvp, String floor, Pos claim, Pos col
                 if (Math.abs(a.x - b.x) <= 2 && Math.abs(a.z - b.z) <= 2)
                     throw new IllegalArgumentException(names.get(i) + " overlaps " + names.get(j));
             }
+        Levels levels = levels(c.getConfigurationSection("levels"));
+        // Only warn here: an older customized config may already use these spots.
+        List<String> warnings = new ArrayList<>();
+        pads.put("levels.next-level-pad", levels.next);
+        pads.put("levels.elevator-pad", levels.elevator);
+        for (String extra : List.of("levels.next-level-pad", "levels.elevator-pad"))
+            pads.forEach((name, p) -> {
+                Pos e = pads.get(extra);
+                if (!name.equals(extra) && Math.abs(e.x - p.x) <= 2 && Math.abs(e.z - p.z) <= 2)
+                    warnings.add(extra + " overlaps " + name + ". Move one of them.");
+            });
+        pads.forEach((name, p) -> {
+            if (p.x - 1 <= Layout.STAIR_X2 && p.z + 1 >= Layout.STAIR_Z - 5 && p.z - 1 <= Layout.STAIR_Z)
+                warnings.add(name + " is where the stairs go (x -9 to -8, z -3 to 2). Move it.");
+        });
         return new Settings(number(c, "starting-cash", "config"), c.getBoolean("pvp-in-bases"),
-                c.getString("floor", "SMOOTH_STONE"), claim, collector, Collections.unmodifiableMap(ups));
+                c.getString("floor", "SMOOTH_STONE"), claim, collector, Collections.unmodifiableMap(ups),
+                levels, warnings);
+    }
+
+    private static Levels levels(ConfigurationSection c) {
+        if (c == null) throw new IllegalArgumentException("levels: section is missing");
+        List<Slot> slots = new ArrayList<>();
+        for (Map<?, ?> m : c.getMapList("droppers")) {
+            if (!(m.get("price") instanceof Integer p) || !(m.get("income") instanceof Integer i) || p < 0 || i < 0)
+                throw new IllegalArgumentException("levels.droppers: each needs a whole number price and income, got " + m);
+            slots.add(new Slot(p, i));
+        }
+        if (slots.isEmpty() || slots.size() > Layout.DROPPER_X.length)
+            throw new IllegalArgumentException("levels.droppers: need 1 to " + Layout.DROPPER_X.length + " droppers");
+        List<Look> looks = new ArrayList<>();
+        for (String line : c.getStringList("looks")) {
+            String[] p = line.trim().split("\\s+");
+            if (p.length != 3) throw new IllegalArgumentException("levels.looks: expected \"Name BLOCK ITEM\" but got " + line);
+            looks.add(new Look(p[0], p[1], p[2]));
+        }
+        List<String> floors = c.getStringList("floors");
+        if (looks.isEmpty() || floors.isEmpty()) throw new IllegalArgumentException("levels: looks and floors can't be empty");
+        return new Levels(number(c, "floor-price", "levels"), growth(c, "price-growth"), growth(c, "income-growth"),
+                pad(c.getString("next-level-pad"), "levels.next-level-pad"), pad(c.getString("elevator-pad"), "levels.elevator-pad"),
+                c.getString("walls", "GLASS"), List.copyOf(floors), List.copyOf(slots), List.copyOf(looks));
+    }
+    private static double growth(ConfigurationSection c, String key) {
+        double g = c.getDouble(key, -1);
+        if (!(g >= 1 && g <= 10)) throw new IllegalArgumentException("levels." + key + ": expected a number from 1 to 10");
+        return g;
     }
 
     private static long number(ConfigurationSection c, String key, String where) {

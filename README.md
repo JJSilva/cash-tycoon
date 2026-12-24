@@ -2,22 +2,57 @@
 
 A small tycoon game for Minecraft Paper servers. Claim a base, earn cash, and step on pads to buy droppers, walls and a money vault that appear around you.
 
-Built for **Paper 26.3** and **Java 25**. This is an early version (0.1.0), tested with automated checks and a simulated player.
+![A 12-level Cash Tycoon tower](docs/tower.jpg)
+
+> **Only tested on Minecraft Java Edition 26.3**, using Paper 26.3 (build 278) and Java 25. Other versions may not work. Testing used automated checks and a simulated player on a real server.
+
+## Dependencies
+
+Cash Tycoon needs a Paper 26.3 server and Java 25 or newer. **It doesn't require any other plugins.**
+
+These are the plugins it was tested alongside. All are optional:
+
+| Plugin | Version tested | What it's for |
+|---|---|---|
+| [WorldEdit](https://modrinth.com/plugin/worldedit) | 7.4.6 | Building and editing the map |
+| [WorldGuard](https://modrinth.com/plugin/worldguard) | 7.0.22 | Protecting the rest of the map (requires WorldEdit) |
+| [LuckPerms](https://luckperms.net) | 5.5.95 | Giving players admin permissions |
+| [Geyser](https://geysermc.org) | 2.12.2 (build 1352) | Letting Bedrock players connect |
+| [Floodgate](https://geysermc.org) | 2.2.5 (build 143) | Letting Bedrock players join without a Java account |
+
+They all loaded together, but playing from Bedrock Edition hasn't been tested.
 
 ## Play
 
 - **Light blue pad:** claim the base (one per player)
 - **Green pads:** buy an upgrade
-- **Emerald pad:** collect your cash
+- **Emerald pad:** collect your cash (there's one on every level)
+- **Magenta pad:** buy the next level
+- **Iron pad:** elevator. Jump to go up, sneak to go down. There are stairs too
 - `/tycoon home`: go back to your base
+- `/tycoon level <number>`: go to one of your levels
 
 Bases earn only while their owner is online. Progress is saved.
+
+### Levels
+
+Fill the ground floor and you can buy Level 2, then Level 3, and so on. Each level adds four droppers that cost more and earn more. Levels stack to the top of the world, which is 63 levels in a default flat world. After that you can buy Overdrives forever, each adding 10% to your income.
+
+| Ground floor | Inside a level |
+|---|---|
+| ![Ground floor](docs/ground.jpg) | ![Inside Level 2](docs/level.jpg) |
+
+![Four levels with two sides removed](docs/cutaway.jpg)
+
+*These pictures are 3D renders of the exact blocks the plugin placed on a test server, not in-game screenshots. The last one has two sides removed to show the inside.*
 
 ## Set up
 
 1. Put the plugin jar in your server's `plugins` folder and restart.
 2. Stand in an open area and run `/tycoon create base1`. A 21x21 base is built around you.
-3. Make more bases with centers at least 21 blocks apart.
+3. Make more bases with centers at least 21 blocks apart. Keep the sky above them clear, because levels build upward.
+
+**Updating from 0.1.0:** stop the server, replace the old jar and start it again. Progress is kept, and the new settings are added to the end of your `config.yml`.
 
 ## Admin commands
 
@@ -35,7 +70,7 @@ These need the `tycoon.admin` permission, which operators have by default. It al
 
 ## Customize
 
-Prices, income, blocks, pad positions and upgrades are all in `plugins/CashTycoon/config.yml`. Copy an upgrade section and change its name, price, blocks and position to add another. Then run `/tycoon reload`. If there is a mistake, the plugin reports it and keeps the old settings.
+Prices, income, blocks, pad positions and upgrades are all in `plugins/CashTycoon/config.yml`. Copy an upgrade section and change its name, price, blocks and position to add another. The `levels` section sets how fast prices and income grow, and which blocks the levels use. Then run `/tycoon reload`. If there is a mistake, the plugin reports it and keeps the old settings.
 
 ## Build
 

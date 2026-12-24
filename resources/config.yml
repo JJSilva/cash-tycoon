@@ -74,3 +74,35 @@ upgrades:
     build:
       - "8,1,3 9,3,5 GOLD_BLOCK"
       - "8,4,3 9,4,5 SEA_LANTERN"
+
+# --- Levels ---
+# Once everything above is bought, a pad appears for Level 2, then 3, and so on
+# up to the top of the world. After that the same pad sells endless Overdrives.
+levels:
+  floor-price: 3000      # what Level 2 costs
+  price-growth: 1.7      # each level costs this many times more than the last
+  income-growth: 1.5     # and its droppers earn this many times more
+  # Where these pads go on the ground floor (3x3, like the others)
+  next-level-pad: 0,0,0
+  elevator-pad: 8,0,0
+  walls: GLASS
+  # Floor blocks, used in turn
+  floors: [POLISHED_ANDESITE, OAK_PLANKS, SMOOTH_QUARTZ, DEEPSLATE_TILES, PRISMARINE_BRICKS, BRICKS]
+  # Droppers on Level 2, 1 to 4 of them. Higher levels multiply these.
+  droppers:
+    - { price: 1500, income: 20 }
+    - { price: 2200, income: 28 }
+    - { price: 3200, income: 40 }
+    - { price: 4500, income: 55 }
+  # How droppers look, used in turn: "Name BLOCK ITEM"
+  looks:
+    - Emerald EMERALD_BLOCK EMERALD
+    - Lapis LAPIS_BLOCK LAPIS_LAZULI
+    - Amethyst AMETHYST_BLOCK AMETHYST_SHARD
+    - Copper WAXED_COPPER_BLOCK COPPER_INGOT
+    - Quartz QUARTZ_BLOCK QUARTZ
+    - Glowstone GLOWSTONE GLOWSTONE_DUST
+    - Prismarine DARK_PRISMARINE PRISMARINE_CRYSTALS
+    - Slime SLIME_BLOCK SLIME_BALL
+    - Coal COAL_BLOCK COAL
+    - Netherite NETHERITE_BLOCK NETHERITE_INGOT
