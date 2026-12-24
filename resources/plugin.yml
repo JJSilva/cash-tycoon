@@ -1,5 +1,5 @@
 name: CashTycoon
-version: 0.2.0
+version: 0.2.1
 main: cashtycoon.CashTycoon
 api-version: '26.3'
 description: Claim a base, earn cash, buy upgrades.

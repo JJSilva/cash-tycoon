@@ -458,8 +458,6 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
     @EventHandler(ignoreCancelled = true) public void onSpawn(CreatureSpawnEvent e) {
         if (e.getSpawnReason() == CreatureSpawnEvent.SpawnReason.NATURAL && e.getEntity() instanceof Enemy && blocked(null, e.getLocation().getBlock())) e.setCancelled(true);
     }
-    /** Keeps the falling display items out of the hoppers, where players could take them. */
-    @EventHandler(ignoreCancelled = true) public void onHopper(org.bukkit.event.inventory.InventoryPickupItemEvent e) { if (blocked(null, e.getItem().getLocation().getBlock())) e.setCancelled(true); }
 
     @EventHandler(ignoreCancelled = true) public void onHit(EntityDamageByEntityEvent e) {
         if (settings.pvp() || !(e.getEntity() instanceof Player victim)) return;

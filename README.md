@@ -52,7 +52,7 @@ Fill the ground floor and you can buy Level 2, then Level 3, and so on. Each lev
 2. Stand in an open area and run `/tycoon create base1`. A 21x21 base is built around you.
 3. Make more bases with centers at least 21 blocks apart. Keep the sky above them clear, because levels build upward.
 
-**Updating from 0.1.0:** stop the server, replace the old jar and start it again. Progress is kept, and the new settings are added to the end of your `config.yml`.
+**Updating from an older version:** stop the server, replace the old jar and start it again. Progress is kept, and the new settings are added to the end of your `config.yml`.
 
 ## Admin commands
 
