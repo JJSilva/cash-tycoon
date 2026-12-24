@@ -46,3 +46,7 @@ With JDK 25 and a [Paper 26.3](https://papermc.io/downloads/paper) jar:
 ```
 
 The first build downloads Minecraft's server files through Paper. The plugin lands in `build/`.
+
+## License
+
+[MIT](LICENSE)
