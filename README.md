@@ -1,6 +1,6 @@
 # Cash Tycoon
 
-A small tycoon game for Minecraft Paper servers. Claim a base, earn cash, and step on pads to buy droppers, walls and a money vault that appear around you.
+A small tycoon game for Minecraft Paper servers. Claim a base, earn cash, and step on pads to buy droppers, walls and a money vault that appear around you. Then spend it in the shop on food, weapons, houses, castles and things you can fly.
 
 ![A 12-level Cash Tycoon tower](docs/tower.jpg)
 
@@ -44,7 +44,41 @@ Fill the ground floor and you can buy Level 2, then Level 3, and so on. Each lev
 
 ![Four levels with two sides removed](docs/cutaway.jpg)
 
-*These pictures are 3D renders of the exact blocks the plugin placed on a test server, not in-game screenshots. The last one has two sides removed to show the inside.*
+*The pictures in this section are 3D renders of the exact blocks the plugin placed on a test server, not in-game screenshots. The last one has two sides removed to show the inside.*
+
+## Shop
+
+Press **Escape** and click **Shop**, or type `/shop`. It spends the cash you've collected at your base.
+
+![The Shop button in the pause menu](docs/shop.jpg)
+
+| Section | What's in it |
+|---|---|
+| Food | Bread to enchanted golden apples |
+| Weapons & Armor | Swords, axes, bows, tridents, armor and tools. No guns |
+| Blocks | Building blocks in stacks |
+| Houses | 20 houses, from a $500 tent to a $1M villa |
+| Forts & Mansions | 15 big builds, from a $5,000 watchtower to a $50M skyscraper |
+| Vehicles | Jet ski, submarine, helicopter and airplane |
+
+**Buildings:** hold the deed and an outline shows where it will go. Green means it fits. Right-click to build, with the front facing you. It won't build over a tycoon base or other blocks in the way. A finished building is ordinary blocks, so other players can break it unless you protect it, for example with WorldGuard.
+
+**Vehicles:** right-click the ground or water to place one, right-click it to get in, and sneak to get out. Hit your own vehicle to pick it back up.
+
+| Vehicle | How to drive it |
+|---|---|
+| Jet ski | Forward and back, steer by looking. Water only |
+| Submarine | Goes where you look, jump to rise. Deep water only |
+| Helicopter | Jump to rise, look where you want to go and hold forward |
+| Airplane | Hold forward to speed up, then look up to take off |
+
+No water on your map? The shop also sells a Jet Ski Lake and a Submarine Tank.
+
+![Some of the buildings](docs/buildings.jpg)
+
+![Flying the airplane](docs/airplane.jpg)
+
+**Bedrock and PlayStation players** (through Geyser) should type `/shop`, because the pause menu button is for Java Edition. Geyser doesn't show the vehicle models, so they'll see a minecart with a colored block in it. This comes from reading Geyser's code and hasn't been tried on a console.
 
 ## Set up
 
@@ -67,15 +101,15 @@ These need the `tycoon.admin` permission, which operators have by default. It al
 | `/tycoon redraw <base>` | Rebuild a base's blocks, keeping progress |
 | `/tycoon reset <base>` | Wipe the owner and progress. No confirmation |
 | `/tycoon delete <base>` | Forget a base and its progress. Blocks stay. No confirmation |
-| `/tycoon reload` | Reload `config.yml` |
+| `/tycoon reload` | Reload `config.yml` and `shop.yml` |
 
 ## Customize
 
-Prices, income, blocks, pad positions and upgrades are all in `plugins/CashTycoon/config.yml`. Copy an upgrade section and change its name, price, blocks and position to add another. The `levels` section sets how fast prices and income grow, and which blocks the levels use. Then run `/tycoon reload`. If there is a mistake, the plugin reports it and keeps the old settings.
+Prices, income, blocks, pad positions and upgrades are all in `plugins/CashTycoon/config.yml`. Copy an upgrade section and change its name, price, blocks and position to add another. The `levels` section sets how fast prices and income grow, and which blocks the levels use. Shop items and prices are in `shop.yml` in the same folder. Then run `/tycoon reload`. If there is a mistake, the plugin reports it and keeps the old settings.
 
 ## Build
 
-You only need this if you want to change the code. GitHub Actions builds every push, and publishes a release when the `version` in `resources/plugin.yml` changes on `main`.
+You only need this if you want to change the code. GitHub Actions builds every push, and publishes a release when the `version` in `resources/paper-plugin.yml` changes on `main`.
 
 To build it yourself, with JDK 25 and a [Paper 26.3](https://papermc.io/downloads/paper) jar:
 

@@ -1,6 +1,7 @@
 package cashtycoon;
 
 import cashtycoon.Settings.*;
+import io.papermc.paper.command.brigadier.*;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -20,13 +21,16 @@ import org.bukkit.event.player.*;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
-public final class CashTycoon extends JavaPlugin implements Listener, TabExecutor {
+public final class CashTycoon extends JavaPlugin implements Listener {
     private final Map<String, Base> bases = new TreeMap<>();
     private final Map<String, TextDisplay> signs = new HashMap<>();
     private final Map<UUID, String> standingOn = new HashMap<>();
     private Settings settings;
     private boolean loaded, dirty;
     private int seconds;
+    private final Shop shop = new Shop(this);
+    private final Builder builder = new Builder(this);
+    private final Vehicles vehicles = new Vehicles(this);
 
     @Override public void onEnable() {
         saveDefaultConfig();
@@ -34,6 +38,8 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
             addLevelsToOldConfig();
             settings = readSettings();
             settings.warnings().forEach(getLogger()::warning);
+            if (!shopFile().exists()) saveResource("shop.yml", false);
+            shop.use(Shop.read(shopFile()));
             loadData();
             loaded = true;
         } catch (Exception e) {
@@ -41,9 +47,21 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        getServer().getPluginManager().registerEvents(this, this);
-        getCommand("tycoon").setExecutor(this);
-        getCommand("tycoon").setTabCompleter(this);
+        for (Listener l : List.of(this, shop, builder, vehicles)) getServer().getPluginManager().registerEvents(l, this);
+        registerCommand("tycoon", "Cash Tycoon commands", new BasicCommand() {
+            @Override public void execute(CommandSourceStack from, String[] a) { command(from.getSender(), a); }
+            @Override public Collection<String> suggest(CommandSourceStack from, String[] a) { return complete(from.getSender(), a); }
+        });
+        registerCommand("shop", "Spend your cash", new BasicCommand() {
+            @Override public void execute(CommandSourceStack from, String[] a) {
+                if (from.getSender() instanceof Player p) shop.open(p, a.length == 0 ? null : Shop.Section.of(a[0]));
+            }
+            @Override public Collection<String> suggest(CommandSourceStack from, String[] a) {
+                String typed = a.length == 0 ? "" : a[0].toLowerCase(Locale.ROOT);
+                return a.length > 1 ? List.of() : Arrays.stream(Shop.Section.values()).map(x -> x.name().toLowerCase(Locale.ROOT)).filter(x -> x.startsWith(typed)).toList();
+            }
+        });
+        getServer().getScheduler().runTaskTimer(this, () -> { builder.tick(); vehicles.tick(); }, 1, 1);
         // Repaint pads once worlds are up, so bases from older versions get the new ones.
         getServer().getScheduler().runTask(this, () -> bases.values().forEach(b -> {
             World w = getServer().getWorld(b.world);
@@ -54,6 +72,7 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
     }
 
     @Override public void onDisable() {
+        builder.finishAll();
         signs.values().forEach(Entity::remove);
         signs.clear();
         if (loaded) saveData();
@@ -105,6 +124,7 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
     }
     private static String blockName(String s) { return s.toLowerCase(Locale.ROOT); }
 
+    private File shopFile() { return new File(getDataFolder(), "shop.yml"); }
     private File dataFile() { return new File(getDataFolder(), "data.yml"); }
 
     private void loadData() throws Exception {
@@ -130,7 +150,7 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
         }
     }
 
-    private void saveData() {
+    void saveData() {
         YamlConfiguration d = new YamlConfiguration();
         for (Base b : bases.values()) {
             ConfigurationSection c = d.createSection("bases." + b.id);
@@ -160,7 +180,7 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
             if (p != null) {
                 b.earn(settings);
                 dirty = true;
-                p.sendActionBar(Component.text("Cash $" + money(b.cash) + "   +$" + money(b.income(settings))
+                if (!Builder.holdsDeed(p) && Vehicles.kindOf(p.getVehicle()) == null) p.sendActionBar(Component.text("Cash $" + money(b.cash) + "   +$" + money(b.income(settings))
                         + "/s   Collector $" + money(b.collector), NamedTextColor.GREEN));
             }
             World w = getServer().getWorld(b.world);
@@ -468,33 +488,35 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
 
     // ---- commands ----
 
-    @Override public boolean onCommand(CommandSender s, Command c, String label, String[] a) {
+    private void command(CommandSender s, String[] a) {
         String sub = a.length == 0 ? "help" : a[0].toLowerCase(Locale.ROOT);
         boolean admin = s.hasPermission("tycoon.admin");
         if (Set.of("create", "reset", "redraw", "delete", "list", "give", "reload").contains(sub) && !admin) {
             say(s, "That command is for admins.", NamedTextColor.RED);
-            return true;
+            return;
         }
         switch (sub) {
             case "home" -> {
                 Base b = s instanceof Player p ? baseOf(p.getUniqueId()) : null;
                 World w = b == null ? null : getServer().getWorld(b.world);
-                if (w == null) { say(s, "You don't have a base yet.", NamedTextColor.RED); return true; }
+                if (w == null) { say(s, "You don't have a base yet.", NamedTextColor.RED); return; }
                 ((Player) s).teleportAsync(at(b, w, settings.claim()).add(0.5, 1, 0.5));
             }
             case "level" -> {
                 Base b = s instanceof Player p ? baseOf(p.getUniqueId()) : null;
                 World w = b == null ? null : getServer().getWorld(b.world);
-                if (w == null) { say(s, "You don't have a base yet.", NamedTextColor.RED); return true; }
+                if (w == null) { say(s, "You don't have a base yet.", NamedTextColor.RED); return; }
                 int n = 0;
                 try { n = Integer.parseInt(a[1]); } catch (RuntimeException ignored) { }
-                if (n < 1 || n > b.level) { say(s, "Use /tycoon level <1 to " + b.level + ">", NamedTextColor.RED); return true; }
+                if (n < 1 || n > b.level) { say(s, "Use /tycoon level <1 to " + b.level + ">", NamedTextColor.RED); return; }
                 goTo((Player) s, b, w, n);
             }
             case "create" -> create(s, a);
             case "reload" -> {
                 try {
-                    settings = readSettings();
+                    Settings read = readSettings();
+                    shop.use(Shop.read(shopFile()));
+                    settings = read;
                     settings.warnings().forEach(t -> say(s, t, NamedTextColor.YELLOW));
                     signs.values().forEach(Entity::remove);
                     signs.clear();
@@ -509,21 +531,21 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
             case "give" -> {
                 long n = -1;
                 try { n = Long.parseLong(a[2]); } catch (RuntimeException ignored) { }
-                if (n < 0) { say(s, "Use /tycoon give <player> <amount>", NamedTextColor.RED); return true; }
+                if (n < 0) { say(s, "Use /tycoon give <player> <amount>", NamedTextColor.RED); return; }
                 for (Base b : bases.values()) if (a[1].equalsIgnoreCase(b.ownerName)) {
                     b.cash = Base.add(b.cash, n); saveData();
                     say(s, "Gave " + b.ownerName + " $" + money(n), NamedTextColor.GREEN);
-                    return true;
+                    return;
                 }
                 say(s, a[1] + " doesn't own a base.", NamedTextColor.RED);
             }
             case "reset", "redraw", "delete" -> {
                 Base b = a.length < 2 ? null : bases.get(a[1].toLowerCase(Locale.ROOT));
-                if (b == null) { say(s, "Use /tycoon " + sub + " <base>. See /tycoon list.", NamedTextColor.RED); return true; }
+                if (b == null) { say(s, "Use /tycoon " + sub + " <base>. See /tycoon list.", NamedTextColor.RED); return; }
                 if (sub.equals("delete")) {
                     bases.remove(b.id); removeSigns(b); saveData();
                     say(s, "Deleted " + b.id + ". Its blocks are still there.", NamedTextColor.GREEN);
-                    return true;
+                    return;
                 }
                 int oldLevel = b.level;
                 if (sub.equals("reset")) b.clear();
@@ -533,12 +555,12 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
                 say(s, ok ? "Done: " + sub + " " + b.id : "World " + b.world + " isn't loaded, so its blocks weren't redrawn.", ok ? NamedTextColor.GREEN : NamedTextColor.RED);
             }
             default -> {
+                say(s, "/shop - buy food, weapons, blocks, houses and vehicles. It's in the pause menu too", NamedTextColor.YELLOW);
                 say(s, "/tycoon home - go to your base", NamedTextColor.YELLOW);
                 say(s, "/tycoon level <number> - go to one of your levels", NamedTextColor.YELLOW);
                 if (admin) say(s, "Admin: create <name>, list, reset <base>, redraw <base>, delete <base>, give <player> <amount>, reload", NamedTextColor.YELLOW);
             }
         }
-        return true;
     }
 
     private void create(CommandSender s, String[] a) {
@@ -570,14 +592,15 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
         say(s, "Created base " + b.id + ". Step on the light blue pad to claim it.", NamedTextColor.GREEN);
     }
 
-    @Override public List<String> onTabComplete(CommandSender s, Command c, String label, String[] a) {
+    private List<String> complete(CommandSender s, String[] a) {
+        if (a.length == 0) a = new String[] {""};
         boolean admin = s.hasPermission("tycoon.admin");
         Collection<String> options = List.of();
         if (a.length == 1) options = admin ? List.of("home", "help", "level", "create", "list", "reset", "redraw", "delete", "give", "reload") : List.of("home", "help", "level");
         else if (a.length == 2 && admin && Set.of("reset", "redraw", "delete").contains(a[0])) options = bases.keySet();
-        else if (a.length == 2 && a[0].equals("give")) return null;
+        else if (a.length == 2 && admin && a[0].equals("give")) options = getServer().getOnlinePlayers().stream().map(Player::getName).toList();
         String typed = a[a.length - 1].toLowerCase(Locale.ROOT);
-        return options.stream().filter(o -> o.startsWith(typed)).toList();
+        return options.stream().filter(o -> o.toLowerCase(Locale.ROOT).startsWith(typed)).toList();
     }
 
     // ---- helpers ----
@@ -587,7 +610,18 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
         for (Base b : bases.values()) if (b.contains(w, x, y, z) && (found == null || b.y > found.y)) found = b;
         return found;
     }
-    private Base baseOf(UUID id) {
+    /** Whether a box would touch any base, its own levels included. */
+    boolean touchesBase(String w, int x1, int z1, int x2, int z2, int top) {
+        int h = Settings.HALF;
+        for (Base b : bases.values()) if (b.world.equals(w) && top >= b.y && x1 <= b.x + h && x2 >= b.x - h && z1 <= b.z + h && z2 >= b.z - h) return true;
+        return false;
+    }
+    /** Outside every base, inside your own, or an admin. */
+    boolean mayUse(Player p, Location l) {
+        Base b = baseAt(l.getWorld().getName(), l.getBlockX(), l.getBlockY(), l.getBlockZ());
+        return b == null || p.getUniqueId().equals(b.owner) || p.hasPermission("tycoon.admin");
+    }
+    Base baseOf(UUID id) {
         for (Base b : bases.values()) if (id.equals(b.owner)) return b;
         return null;
     }
@@ -599,5 +633,5 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
         while (v >= 1000 && i < names.length - 1) { v /= 1000; i++; }
         return String.format(Locale.US, "%.2f", Math.floor(v * 100) / 100) + names[i];
     }
-    private static void say(CommandSender s, String text, NamedTextColor color) { s.sendMessage(Component.text(text, color)); }
+    static void say(CommandSender s, String text, NamedTextColor color) { s.sendMessage(Component.text(text, color)); }
 }

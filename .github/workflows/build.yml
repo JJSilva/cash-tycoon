@@ -39,7 +39,7 @@ jobs:
           path: build/CashTycoon-*.jar
           if-no-files-found: error
 
-  # Publishes a release the first time a new version in resources/plugin.yml reaches main.
+  # Publishes a release the first time a new version in resources/paper-plugin.yml reaches main.
   release:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
@@ -60,9 +60,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="$(sed -n 's/^version: *//p' resources/plugin.yml)"
+          version="$(sed -n 's/^version: *//p' resources/paper-plugin.yml)"
           if gh release view "v$version" >/dev/null 2>&1; then
-            echo "v$version is already released. Change the version in resources/plugin.yml to publish a new one."
+            echo "v$version is already released. Change the version in resources/paper-plugin.yml to publish a new one."
           else
             gh release create "v$version" dist/*.jar --target "$GITHUB_SHA" \
               --title "Cash Tycoon $version" --generate-notes

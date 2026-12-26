@@ -1,12 +1,9 @@
 name: CashTycoon
-version: 0.2.1
+version: 0.3.0
 main: cashtycoon.CashTycoon
+bootstrapper: cashtycoon.PauseMenu
 api-version: '26.3'
-description: Claim a base, earn cash, buy upgrades.
-commands:
-  tycoon:
-    description: Cash Tycoon commands
-    usage: /tycoon help
+description: Claim a base, earn cash, buy upgrades, houses and vehicles.
 permissions:
   tycoon.admin:
     description: Create, reset and delete bases, and build inside them

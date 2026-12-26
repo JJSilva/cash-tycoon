@@ -1,0 +1,145 @@
+# Cash Tycoon shop. After editing, run:  /tycoon reload
+# Remove a line to stop selling something. Prices are whole dollars.
+#
+# food, weapons and blocks: item, price, and optionally amount, name and enchants
+food:
+  - { item: APPLE, amount: 16, price: 25 }
+  - { item: BREAD, amount: 16, price: 50 }
+  - { item: COOKIE, amount: 32, price: 60 }
+  - { item: BAKED_POTATO, amount: 16, price: 60 }
+  - { item: MELON_SLICE, amount: 32, price: 60 }
+  - { item: COOKED_CHICKEN, amount: 16, price: 90 }
+  - { item: COOKED_SALMON, amount: 16, price: 90 }
+  - { item: PUMPKIN_PIE, amount: 16, price: 120 }
+  - { item: COOKED_BEEF, amount: 16, price: 150 }
+  - { item: CAKE, amount: 1, price: 200 }
+  - { item: GOLDEN_CARROT, amount: 16, price: 600 }
+  - { item: GOLDEN_APPLE, amount: 4, price: 4000 }
+  - { item: ENCHANTED_GOLDEN_APPLE, amount: 1, price: 75000 }
+
+weapons:
+  - { item: WOODEN_SWORD, price: 50 }
+  - { item: STONE_SWORD, price: 150 }
+  - { item: IRON_SWORD, price: 750 }
+  - { item: DIAMOND_SWORD, price: 6000 }
+  - { item: NETHERITE_SWORD, price: 40000 }
+  - { item: NETHERITE_SWORD, price: 400000, name: Dragon Slayer, enchants: { sharpness: 5, fire_aspect: 2, looting: 3, unbreaking: 3, mending: 1 } }
+  - { item: IRON_AXE, price: 750 }
+  - { item: DIAMOND_AXE, price: 6000 }
+  - { item: BOW, price: 500 }
+  - { item: BOW, price: 60000, name: Storm Bow, enchants: { power: 5, punch: 2, flame: 1, unbreaking: 3 } }
+  - { item: CROSSBOW, price: 1500 }
+  - { item: ARROW, amount: 64, price: 100 }
+  - { item: SPECTRAL_ARROW, amount: 64, price: 600 }
+  - { item: TRIDENT, price: 50000, enchants: { loyalty: 3, impaling: 5 } }
+  - { item: MACE, price: 150000 }
+  - { item: SHIELD, price: 400 }
+  - { item: IRON_HELMET, price: 500 }
+  - { item: IRON_CHESTPLATE, price: 800 }
+  - { item: IRON_LEGGINGS, price: 700 }
+  - { item: IRON_BOOTS, price: 400 }
+  - { item: DIAMOND_HELMET, price: 5000 }
+  - { item: DIAMOND_CHESTPLATE, price: 8000 }
+  - { item: DIAMOND_LEGGINGS, price: 7000 }
+  - { item: DIAMOND_BOOTS, price: 4000 }
+  - { item: NETHERITE_HELMET, price: 100000, enchants: { protection: 4, unbreaking: 3 } }
+  - { item: NETHERITE_CHESTPLATE, price: 160000, enchants: { protection: 4, unbreaking: 3 } }
+  - { item: NETHERITE_LEGGINGS, price: 140000, enchants: { protection: 4, unbreaking: 3 } }
+  - { item: NETHERITE_BOOTS, price: 80000, enchants: { protection: 4, unbreaking: 3, feather_falling: 4 } }
+  - { item: IRON_PICKAXE, price: 600 }
+  - { item: DIAMOND_PICKAXE, price: 5000, enchants: { efficiency: 3 } }
+  - { item: NETHERITE_PICKAXE, price: 90000, name: Mega Drill, enchants: { efficiency: 5, unbreaking: 3, mending: 1 } }
+  - { item: IRON_SHOVEL, price: 300 }
+
+blocks:
+  - { item: DIRT, amount: 64, price: 20 }
+  - { item: GRASS_BLOCK, amount: 64, price: 40 }
+  - { item: SAND, amount: 64, price: 40 }
+  - { item: COBBLESTONE, amount: 64, price: 40 }
+  - { item: STONE, amount: 64, price: 60 }
+  - { item: STONE_BRICKS, amount: 64, price: 80 }
+  - { item: SMOOTH_STONE, amount: 64, price: 80 }
+  - { item: BRICKS, amount: 64, price: 120 }
+  - { item: DEEPSLATE_BRICKS, amount: 64, price: 120 }
+  - { item: SMOOTH_SANDSTONE, amount: 64, price: 100 }
+  - { item: OAK_LOG, amount: 64, price: 100 }
+  - { item: OAK_PLANKS, amount: 64, price: 60 }
+  - { item: SPRUCE_PLANKS, amount: 64, price: 60 }
+  - { item: BIRCH_PLANKS, amount: 64, price: 60 }
+  - { item: DARK_OAK_PLANKS, amount: 64, price: 60 }
+  - { item: CHERRY_PLANKS, amount: 64, price: 80 }
+  - { item: OAK_STAIRS, amount: 64, price: 60 }
+  - { item: OAK_SLAB, amount: 64, price: 40 }
+  - { item: OAK_FENCE, amount: 64, price: 60 }
+  - { item: OAK_DOOR, amount: 8, price: 40 }
+  - { item: LADDER, amount: 32, price: 40 }
+  - { item: GLASS, amount: 64, price: 100 }
+  - { item: LIGHT_BLUE_STAINED_GLASS, amount: 64, price: 120 }
+  - { item: WHITE_WOOL, amount: 64, price: 100 }
+  - { item: RED_WOOL, amount: 64, price: 100 }
+  - { item: BLUE_WOOL, amount: 64, price: 100 }
+  - { item: WHITE_CONCRETE, amount: 64, price: 150 }
+  - { item: BLACK_CONCRETE, amount: 64, price: 150 }
+  - { item: RED_CONCRETE, amount: 64, price: 150 }
+  - { item: ORANGE_CONCRETE, amount: 64, price: 150 }
+  - { item: YELLOW_CONCRETE, amount: 64, price: 150 }
+  - { item: LIME_CONCRETE, amount: 64, price: 150 }
+  - { item: BLUE_CONCRETE, amount: 64, price: 150 }
+  - { item: PURPLE_CONCRETE, amount: 64, price: 150 }
+  - { item: PINK_CONCRETE, amount: 64, price: 150 }
+  - { item: QUARTZ_BLOCK, amount: 64, price: 400 }
+  - { item: PRISMARINE_BRICKS, amount: 64, price: 400 }
+  - { item: OBSIDIAN, amount: 64, price: 1000 }
+  - { item: TORCH, amount: 64, price: 50 }
+  - { item: LANTERN, amount: 16, price: 80 }
+  - { item: SEA_LANTERN, amount: 32, price: 300 }
+  - { item: GLOWSTONE, amount: 32, price: 300 }
+  - { item: GOLD_BLOCK, amount: 16, price: 10000 }
+  - { item: EMERALD_BLOCK, amount: 16, price: 20000 }
+  - { item: DIAMOND_BLOCK, amount: 16, price: 40000 }
+
+# Ready-made buildings: name and price
+houses:
+  tent: 500
+  cabin: 2500
+  cottage: 3500
+  igloo: 5000
+  desert: 7500
+  hobbit: 10000
+  aframe: 15000
+  mushroom: 20000
+  farmhouse: 30000
+  beach: 40000
+  treehouse: 50000
+  brick: 65000
+  townhouse: 80000
+  candy: 100000
+  haunted: 150000
+  lodge: 200000
+  japanese: 275000
+  glass: 350000
+  modern: 500000
+  villa: 1000000
+
+buildings:
+  watchtower: 5000
+  lake: 25000
+  barn: 60000
+  windmill: 90000
+  woodfort: 200000
+  lighthouse: 300000
+  ocean: 400000
+  stonefort: 1000000
+  pyramid: 1500000
+  airport: 2000000
+  mansion: 4000000
+  rocket: 7500000
+  castle: 15000000
+  megamansion: 30000000
+  skyscraper: 50000000
+
+vehicles:
+  jetski: 50000
+  submarine: 500000
+  helicopter: 2000000
+  airplane: 5000000
