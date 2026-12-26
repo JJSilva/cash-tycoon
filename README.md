@@ -48,9 +48,10 @@ Fill the ground floor and you can buy Level 2, then Level 3, and so on. Each lev
 
 ## Set up
 
-1. Put the plugin jar in your server's `plugins` folder and restart.
-2. Stand in an open area and run `/tycoon create base1`. A 21x21 base is built around you.
-3. Make more bases with centers at least 21 blocks apart. Keep the sky above them clear, because levels build upward.
+1. Download `CashTycoon-<version>.jar` from the [latest release](https://github.com/JJSilva/cash-tycoon/releases/latest).
+2. Put the jar in your server's `plugins` folder and restart.
+3. Stand in an open area and run `/tycoon create base1`. A 21x21 base is built around you.
+4. Make more bases with centers at least 21 blocks apart. Keep the sky above them clear, because levels build upward.
 
 **Updating from an older version:** stop the server, replace the old jar and start it again. Progress is kept, and the new settings are added to the end of your `config.yml`.
 
@@ -74,7 +75,9 @@ Prices, income, blocks, pad positions and upgrades are all in `plugins/CashTycoo
 
 ## Build
 
-With JDK 25 and a [Paper 26.3](https://papermc.io/downloads/paper) jar:
+You only need this if you want to change the code. GitHub Actions builds every push, and publishes a release when the `version` in `resources/plugin.yml` changes on `main`.
+
+To build it yourself, with JDK 25 and a [Paper 26.3](https://papermc.io/downloads/paper) jar:
 
 ```bash
 ./build.sh path/to/paper-26.3.jar
