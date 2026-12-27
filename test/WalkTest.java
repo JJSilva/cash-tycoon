@@ -31,6 +31,9 @@ public class WalkTest {
     public static void main(String[] a) throws Exception {
         String shop = java.nio.file.Files.readString(java.nio.file.Path.of("resources/shop.yml"));
         for (String id : Buildings.ALL.keySet()) if (!shop.contains("\n  " + id + ": ")) throw new AssertionError(id + " has no price in shop.yml");
+        Map<Cell, String> dug = new HashMap<>();
+        for (int i = 0; i < 900; i++) dug.put(new Cell(i % 30 - 15, -61 - i / 400, i / 30), i % 7 == 0 ? "minecraft:stone" : "minecraft:grass_block[snowy=false]");
+        if (!Placed.unpack(Placed.pack(dug)).equals(dug)) throw new AssertionError("the ground isn't saved right");
         int bad = 0, n = 0;
         for (Buildings.Plan p : Buildings.ALL.values()) {
             Canvas c = Buildings.draw(p.id()); Set<Cell> seen = walk(c); List<String> missed = new ArrayList<>();

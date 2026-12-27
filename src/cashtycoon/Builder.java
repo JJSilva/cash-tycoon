@@ -1,21 +1,27 @@
 package cashtycoon;
 
+import java.io.*;
+import java.nio.file.*;
 import java.util.*;
+import java.util.function.Supplier;
+import java.util.stream.*;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.*;
 import org.bukkit.block.*;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.block.structure.StructureRotation;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.block.*;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.*;
 
-/** Turns a building's deed into real blocks: shows the outline, checks the space, then builds a bit every tick. */
+/** Builds, moves and deletes buildings: shows the outline, checks the space, then works a bit every tick. */
 final class Builder implements Listener {
-    static final NamespacedKey DEED = new NamespacedKey("cashtycoon", "building");
+    static final NamespacedKey DEED = new NamespacedKey("cashtycoon", "building"), MOVE = new NamespacedKey("cashtycoon", "move");
     private static final int PER_TICK = 2500;
 
     /** A building at a spot in the world. `turn` is how many quarter turns clockwise it is rotated. */
@@ -31,21 +37,90 @@ final class Builder implements Listener {
                 default -> world.getBlockAt(x + px, y + py, z + pz);
             };
         }
+        boolean contains(Block b) {
+            return b.getWorld() == world && b.getX() >= x && b.getX() < x + wide() && b.getZ() >= z && b.getZ() < z + deep()
+                    && b.getY() >= y + plan.bottom() && b.getY() <= y + plan.height();
+        }
+        boolean overlaps(Site o) {
+            return o.world == world && x < o.x + o.wide() && o.x < x + wide() && z < o.z + o.deep() && o.z < z + deep()
+                    && y + plan.bottom() <= o.y + o.plan.height() && o.y + o.plan.bottom() <= y + plan.height();
+        }
         boolean covers(Location l) {
             return l.getWorld() == world && l.getX() >= x && l.getX() < x + wide() && l.getZ() >= z && l.getZ() < z + deep()
                     && l.getY() >= y + 1 && l.getY() <= y + plan.height() + 1;
         }
     }
     private record Preview(Site site, String problem) {}
-    private record Job(Site site, Iterator<Map.Entry<Canvas.Cell, String>> cells, Map<String, BlockData> parsed, UUID player, String name) {}
+    /** What someone is holding: a new building, or one of theirs to move. */
+    private record Held(String id, Placed moving) {}
+    /** A block on its way to a new spot. Signs, chests and so on also bring what's written or stored in them. */
+    private record Carried(Canvas.Cell cell, BlockData data, BlockState state) {}
+    /** Work spread over several ticks. Each step changes one block, and `then` is worked out once the first steps are done. */
+    private static final class Job {
+        final Placed placed; final List<Site> sites; final Player player; final String done;
+        Iterator<Runnable> steps; Supplier<Iterator<Runnable>> then;
+        Job(Placed placed, List<Site> sites, Player player, String done, Iterator<Runnable> steps, Supplier<Iterator<Runnable>> then) {
+            this.placed = placed; this.sites = sites; this.player = player; this.done = done; this.steps = steps; this.then = then;
+        }
+    }
 
     private final CashTycoon plugin;
     private final Map<UUID, Preview> previews = new HashMap<>();
     private final List<Job> jobs = new ArrayList<>();
+    private final Map<Integer, Placed> placed = new TreeMap<>();
+    private int nextKey = 1;
 
     Builder(CashTycoon plugin) { this.plugin = plugin; }
 
-    static boolean holdsDeed(Player p) { return Shop.tokenOf(p.getInventory().getItemInMainHand(), DEED) != null; }
+    static boolean holdsDeed(Player p) {
+        ItemStack i = p.getInventory().getItemInMainHand();
+        return Shop.tokenOf(i, DEED) != null || Shop.tokenOf(i, MOVE) != null;
+    }
+    private Held held(ItemStack i) {
+        String id = Shop.tokenOf(i, DEED), key = Shop.tokenOf(i, MOVE);
+        if (id != null) return Buildings.ALL.containsKey(id) ? new Held(id, null) : null;
+        Placed b = key == null ? null : placed.get(Integer.parseInt(key));
+        return b == null ? null : new Held(b.site.id, b);
+    }
+
+    // ---- buildings.yml ----
+
+    private File file() { return new File(plugin.getDataFolder(), "buildings.yml"); }
+
+    void load() throws Exception {
+        if (!file().exists()) return;
+        YamlConfiguration d = new YamlConfiguration();
+        d.load(file());
+        nextKey = d.getInt("next", 1);
+        ConfigurationSection all = d.getConfigurationSection("buildings");
+        if (all == null) return;
+        for (String k : all.getKeys(false)) {
+            ConfigurationSection c = all.getConfigurationSection(k);
+            String id = c.getString("type");
+            World w = Bukkit.getWorld(c.getString("world"));
+            if (w == null || !Buildings.ALL.containsKey(id)) throw new IllegalArgumentException("buildings.yml " + k + ": world " + c.getString("world") + " or building " + id + " is missing");
+            placed.put(Integer.parseInt(k), new Placed(Integer.parseInt(k), UUID.fromString(c.getString("owner")),
+                    new Site(id, Buildings.draw(id), w, c.getInt("x"), c.getInt("y"), c.getInt("z"), c.getInt("turn")), Placed.unpack(c.getStringList("ground"))));
+        }
+    }
+    private void save() {
+        YamlConfiguration d = new YamlConfiguration();
+        d.set("next", nextKey);
+        for (Placed b : placed.values()) {
+            ConfigurationSection c = d.createSection("buildings." + b.key);
+            c.set("type", b.site.id); c.set("owner", b.owner.toString()); c.set("world", b.site.world.getName());
+            c.set("x", b.site.x); c.set("y", b.site.y); c.set("z", b.site.z); c.set("turn", b.site.turn);
+            c.set("ground", Placed.pack(b.ground));
+        }
+        try {
+            Path tmp = new File(plugin.getDataFolder(), "buildings.yml.tmp").toPath();
+            Files.writeString(tmp, d.saveToString());
+            Files.move(tmp, file().toPath(), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) { plugin.getLogger().severe("Could not save buildings: " + e); }
+    }
+
+    List<Placed> ownedBy(UUID id) { return placed.values().stream().filter(b -> b.owner.equals(id)).toList(); }
+    Placed get(int key) { return placed.get(key); }
 
     /** The front of the building goes two blocks ahead of the player, facing them. */
     static Site siteFor(Player p, String id) {
@@ -63,21 +138,24 @@ final class Builder implements Listener {
     }
 
     /** Why it can't go here, or null if it can. */
-    String problem(Site s) {
+    String problem(Site s, Placed moving) {
         if (s.y + s.plan.bottom() <= s.world.getMinHeight()) return "The ground isn't deep enough here.";
         if (s.y + s.plan.height() >= s.world.getMaxHeight()) return "It would be too tall here.";
         if (plugin.touchesBase(s.world.getName(), s.x, s.z, s.x + s.wide() - 1, s.z + s.deep() - 1, s.y + s.plan.height())) return "It would touch a tycoon base.";
-        for (Job j : jobs) {
-            Site o = j.site;
-            if (o.world == s.world && s.x < o.x + o.wide() && o.x < s.x + s.wide() && s.z < o.z + o.deep() && o.z < s.z + s.deep()) return "Something is still being built here.";
-        }
+        for (Job j : jobs) if (j.sites.stream().anyMatch(s::overlaps)) return "Something is still being built here.";
+        for (Placed o : placed.values()) if (o != moving && s.overlaps(o.site)) return "It would touch another building.";
+        Site from = moving == null ? null : moving.site; // its own blocks are leaving, so they aren't in the way
         int top = s.plan.height();
         for (int x = s.x; x < s.x + s.wide(); x++) for (int z = s.z; z < s.z + s.deep(); z++) {
             if (s.world.getHighestBlockYAt(x, z, HeightMap.MOTION_BLOCKING) <= s.y) continue;
-            for (int y = 1; y <= top; y++) if (!clearable(s.world.getBlockAt(x, s.y + y, z))) return "Something is in the way. Find a bigger flat space.";
+            for (int y = 1; y <= top; y++) {
+                Block b = s.world.getBlockAt(x, s.y + y, z);
+                if (!clearable(b) && !(from != null && b.getY() > from.y && from.contains(b))) return "Something is in the way. Find a bigger flat space.";
+            }
         }
         for (Canvas.Cell c : s.plan.cells.keySet()) if (c.y() <= 0) {
             Block b = s.at(c.x(), c.y(), c.z());
+            if (from != null && from.contains(b)) continue;
             if (b.getType().getHardness() < 0 || b.getType() == Material.CHEST || b.getState(false) instanceof TileState) return "The ground here can't be dug up.";
         }
         return null;
@@ -101,58 +179,249 @@ final class Builder implements Listener {
     }
 
     @EventHandler public void onUse(PlayerInteractEvent e) {
-        String id = Shop.tokenOf(e.getItem(), DEED);
-        if (id == null || !e.getAction().isRightClick()) return;
+        if (Shop.tokenOf(e.getItem(), DEED) == null && Shop.tokenOf(e.getItem(), MOVE) == null || !e.getAction().isRightClick()) return;
         e.setCancelled(true);
-        if (e.getHand() != EquipmentSlot.HAND || !Buildings.ALL.containsKey(id)) return;
+        if (e.getHand() != EquipmentSlot.HAND) return;
         Player p = e.getPlayer();
-        Site s = siteFor(p, id);
-        String problem = problem(s);
-        if (problem == null) for (Player o : s.world.getPlayers()) if (o.getGameMode() != GameMode.SPECTATOR && s.covers(o.getLocation())) problem = o.getName() + " is standing in the way.";
+        Held h = held(e.getItem());
+        if (h == null) { e.getItem().subtract(); no(p, "That building is gone."); return; }
+        Site s = siteFor(p, h.id);
+        String problem = h.moving != null ? cantTouch(p, h.moving) : null;
+        if (problem == null) problem = problem(s, h.moving);
+        if (problem == null) problem = someoneIn(s);
         if (problem == null && !allowed(p, s)) problem = "You can't build here.";
-        if (problem != null) { CashTycoon.say(p, problem, NamedTextColor.RED); p.playSound(p, Sound.ENTITY_VILLAGER_NO, 0.7f, 1); return; }
+        if (problem != null) { no(p, problem); return; }
         e.getItem().subtract();
         previews.remove(p.getUniqueId());
-        List<Map.Entry<Canvas.Cell, String>> order = new ArrayList<>(s.plan.cells.entrySet());
-        order.sort(java.util.Comparator.comparingInt(c -> c.getKey().y()));
-        jobs.add(new Job(s, order.iterator(), new HashMap<>(), p.getUniqueId(), Buildings.ALL.get(id).name()));
-        CashTycoon.say(p, "Building your " + Buildings.ALL.get(id).name() + "...", NamedTextColor.GREEN);
+        if (h.moving != null) move(p, h.moving, s); else build(p, s);
+    }
+    private static void no(Player p, String why) { CashTycoon.say(p, why, NamedTextColor.RED); p.playSound(p, Sound.ENTITY_VILLAGER_NO, 0.7f, 1); }
+
+    private static String someoneIn(Site s) {
+        for (Player o : s.world.getPlayers()) if (o.getGameMode() != GameMode.SPECTATOR && s.covers(o.getLocation())) return o.getName() + " is standing in the way.";
+        return null;
+    }
+    /** Why this player can't move or delete a building right now, or null if they can. */
+    private String cantTouch(Player p, Placed b) {
+        if (!b.owner.equals(p.getUniqueId())) return "That isn't your building.";
+        if (jobs.stream().anyMatch(j -> j.placed == b)) return "It's still being worked on. Try again in a moment.";
+        String who = someoneIn(b.site);
+        if (who != null) return "Everyone needs to step outside the " + b.name() + " first.";
+        return allowed(p, b.site) ? null : "You can't build where the " + b.name() + " is.";
+    }
+
+    private static List<Canvas.Cell> bottomUp(Site s) { return s.plan.cells.keySet().stream().sorted(java.util.Comparator.comparingInt(Canvas.Cell::y)).toList(); }
+    private static Map<Canvas.Cell, String> groundUnder(Site s) {
+        Map<Canvas.Cell, String> out = new HashMap<>();
+        for (Canvas.Cell c : s.plan.cells.keySet()) if (c.y() <= 0) {
+            Block b = s.at(c.x(), c.y(), c.z());
+            out.put(new Canvas.Cell(b.getX(), b.getY(), b.getZ()), b.getBlockData().getAsString());
+        }
+        return out;
+    }
+    /** What to leave behind where a building's block was. */
+    private static BlockData before(Placed b, Block at) {
+        String was = b.ground.get(new Canvas.Cell(at.getX(), at.getY(), at.getZ()));
+        return was == null ? Material.AIR.createBlockData() : Bukkit.createBlockData(was);
+    }
+
+    private void build(Player p, Site s) {
+        Placed b = new Placed(nextKey++, p.getUniqueId(), s, groundUnder(s));
+        placed.put(b.key, b);
+        save();
+        StructureRotation turn = StructureRotation.values()[s.turn];
+        Map<String, BlockData> parsed = new HashMap<>();
+        Iterator<Runnable> steps = bottomUp(s).stream().<Runnable>map(c -> () -> s.at(c.x(), c.y(), c.z()).setBlockData(
+                parsed.computeIfAbsent(s.plan.cells.get(c), t -> { BlockData made = Bukkit.createBlockData(t); made.rotate(turn); return made; }), false)).iterator();
+        jobs.add(new Job(b, List.of(s), p, "Your " + b.name() + " is ready!", steps, null));
+        CashTycoon.say(p, "Building your " + b.name() + "...", NamedTextColor.GREEN);
+    }
+
+    /** Takes everything inside along, so what the owner added or broke stays that way. */
+    private void move(Player p, Placed b, Site to) {
+        Site from = b.site;
+        StructureRotation turn = StructureRotation.values()[Math.floorMod(to.turn - from.turn, 4)];
+        List<Carried> load = new ArrayList<>();
+        List<Block> leaving = new ArrayList<>();
+        for (int y = from.plan.bottom(); y <= from.plan.height(); y++) for (int z = 0; z < from.plan.depth; z++) for (int x = 0; x < from.plan.width; x++) {
+            // Underground, only what the building itself dug out belongs to it.
+            if (y <= 0 && from.plan.get(x, y, z) == null) continue;
+            Block at = from.at(x, y, z);
+            if (y > 0 && at.isEmpty()) continue;
+            BlockData data = at.getBlockData();
+            data.rotate(turn);
+            BlockState state = at.getState() instanceof TileState t ? t : null;
+            load.add(new Carried(new Canvas.Cell(x, y, z), data, state));
+            // Emptied right away, so nobody can take a copy out of a chest that is already on its way.
+            if (state != null) at.setBlockData(before(b, at), false); else leaving.add(at);
+        }
+        Iterator<Runnable> clear = leaving.reversed().stream().<Runnable>map(at -> () -> at.setBlockData(before(b, at), false)).iterator();
+        jobs.add(new Job(b, List.of(from, to), p, "Your " + b.name() + " has moved!", clear, () -> {
+            b.site = to;
+            b.ground = groundUnder(to);
+            save();
+            return load.stream().<Runnable>map(c -> () -> {
+                Block at = to.at(c.cell.x(), c.cell.y(), c.cell.z());
+                if (c.state == null) { at.setBlockData(c.data, false); return; }
+                BlockState s = c.state.copy(at.getLocation());
+                s.setBlockData(c.data);
+                s.update(true, false);
+            }).iterator();
+        }));
+        CashTycoon.say(p, "Moving your " + b.name() + "...", NamedTextColor.GREEN);
+    }
+
+    /** Removes the building's own blocks and puts the ground back. Anything its owner added stays. */
+    boolean delete(Player p, Placed b) {
+        String problem = placed.get(b.key) != b ? "That building is gone." : cantTouch(p, b);
+        List<Block> leaving = new ArrayList<>();
+        if (problem == null) for (Canvas.Cell c : bottomUp(b.site).reversed()) {
+            Block at = b.site.at(c.x(), c.y(), c.z());
+            if (!at.isEmpty() && !same(at.getType(), b.site.plan.cells.get(c))) continue;
+            if (at.getState(false) instanceof InventoryHolder h && !(h instanceof Chest k ? k.getBlockInventory() : h.getInventory()).isEmpty()) {
+                problem = "There are still things in the " + at.getType().name().toLowerCase(Locale.ROOT).replace('_', ' ') + " at " + at.getX() + " " + at.getY() + " " + at.getZ() + ". Take them out first.";
+                break;
+            }
+            leaving.add(at);
+        }
+        if (problem != null) { no(p, problem); return false; }
+        placed.remove(b.key);
+        save();
+        jobs.add(new Job(b, List.of(b.site), p, "Your " + b.name() + " is gone.", leaving.stream().<Runnable>map(at -> () -> at.setBlockData(before(b, at), false)).iterator(), null));
+        return true;
+    }
+    /** Whether a block is still the one that was built, allowing for grass dying, copper aging, ice melting and coral drying out. */
+    private static boolean same(Material now, String built) { return familyOf(now.getKey().getKey()).equals(familyOf(built)); }
+    static String family(String block) {
+        String s = block.replaceFirst("^minecraft:", "").replaceFirst("\\[.*", "").replaceFirst("^(waxed_)?(exposed_|weathered_|oxidized_|dead_)?", "");
+        return switch (s) { case "grass_block", "farmland", "dirt_path", "podzol", "mycelium" -> "dirt"; case "ice", "frosted_ice" -> "water"; default -> s; };
+    }
+
+    // ---- buildings from before moving existed ----
+
+    private static final Set<String> COMMON = Set.of("water", "dirt", "sand", "stone", "gravel");
+    private static final Map<String, String> FAMILIES = new HashMap<>();
+    private static String familyOf(String built) { return FAMILIES.computeIfAbsent(built, Builder::family); }
+
+    /** Works out which building someone is looking at and adds it to the owner's list. Older versions didn't write that down. */
+    void adopt(Player looker, UUID owner, String ownerName) {
+        var ray = looker.rayTraceBlocks(120, FluidCollisionMode.ALWAYS);
+        Block seen = ray == null ? null : ray.getHitBlock();
+        if (seen == null) { no(looker, "Look straight at the building first."); return; }
+        for (Placed b : placed.values()) if (b.site.contains(seen)) { no(looker, "The " + b.name() + " is already on " + (b.owner.equals(looker.getUniqueId()) ? "your" : "someone's") + " list."); return; }
+        Site s = recognize(seen);
+        if (s == null) { no(looker, "That doesn't look like a building from the shop. Try looking at a different part of it."); return; }
+        if (jobs.stream().anyMatch(j -> j.sites.stream().anyMatch(s::overlaps)) || placed.values().stream().anyMatch(b -> b.site.overlaps(s))) { no(looker, "It's touching a building that is already on a list."); return; }
+        Placed b = new Placed(nextKey++, owner, s, guessGround(s));
+        placed.put(b.key, b);
+        save();
+        CashTycoon.say(looker, "Found it! The " + b.name() + " is on " + (owner.equals(looker.getUniqueId()) ? "your" : ownerName + "'s") + " list now. See /shop mine.", NamedTextColor.GREEN);
+    }
+    /** Tries every design, every way round, with each of its blocks lined up with the one being looked at. */
+    private static Site recognize(Block seen) {
+        String kind = family(seen.getType().getKey().getKey());
+        Site best = null;
+        double bestScore = 0;
+        for (String id : Buildings.ALL.keySet()) {
+            Canvas plan = Buildings.draw(id);
+            List<Canvas.Cell> telling = new ArrayList<>(plan.cells.keySet().stream().filter(c -> c.y() > 0 && !COMMON.contains(familyOf(plan.cells.get(c)))).toList());
+            Collections.shuffle(telling, new Random(1));
+            for (Canvas.Cell c : plan.cells.keySet()) if (familyOf(plan.cells.get(c)).equals(kind)) for (int turn = 0; turn < 4; turn++) {
+                Site s = lineUp(id, plan, seen, c, turn);
+                if (!roughly(s, telling.subList(0, Math.min(40, telling.size())))) continue;
+                double score = score(s);
+                if (score > bestScore) { best = s; bestScore = score; }
+            }
+        }
+        return bestScore >= 0.6 ? best : null;
+    }
+    private static Site lineUp(String id, Canvas plan, Block b, Canvas.Cell c, int turn) {
+        int w = plan.width - 1, d = plan.depth - 1;
+        int dx = switch (turn) { case 1 -> d - c.z(); case 2 -> w - c.x(); case 3 -> c.z(); default -> c.x(); };
+        int dz = switch (turn) { case 1 -> c.x(); case 2 -> d - c.z(); case 3 -> w - c.x(); default -> c.z(); };
+        return new Site(id, plan, b.getWorld(), b.getX() - dx, b.getY() - c.y(), b.getZ() - dz, turn);
+    }
+    private static boolean roughly(Site s, List<Canvas.Cell> some) {
+        int wrong = 0, n = 0;
+        for (Canvas.Cell c : some) {
+            n++;
+            if (!same(s.at(c.x(), c.y(), c.z()).getType(), s.plan.cells.get(c)) && ++wrong > 3 + n * 0.4) return false;
+        }
+        return wrong <= n * 0.4;
+    }
+    /** The share of blocks that are right, 0 to 1. Facing the right way counts too, which settles buildings that look alike from two sides. */
+    private static double score(Site s) {
+        StructureRotation turn = StructureRotation.values()[s.turn];
+        Map<String, BlockData> parsed = new HashMap<>();
+        double right = 0;
+        int n = 0;
+        for (Map.Entry<Canvas.Cell, String> e : s.plan.cells.entrySet()) {
+            if (COMMON.contains(familyOf(e.getValue()))) continue;
+            n++;
+            Block b = s.at(e.getKey().x(), e.getKey().y(), e.getKey().z());
+            if (!same(b.getType(), e.getValue())) continue;
+            BlockData want = parsed.computeIfAbsent(e.getValue(), t -> { BlockData made = Bukkit.createBlockData(t); made.rotate(turn); return made; });
+            right += b.getBlockData().equals(want) ? 1 : 0.9;
+        }
+        return right / Math.max(1, n);
+    }
+    /** Nobody wrote down what was here before, so go by the ground just outside, layer by layer. */
+    private static Map<Canvas.Cell, String> guessGround(Site s) {
+        Map<Integer, String> layers = new HashMap<>();
+        for (int y = s.y + s.plan.bottom(); y <= s.y; y++) {
+            Map<String, Integer> count = new HashMap<>();
+            for (int x = s.x - 1; x <= s.x + s.wide(); x++) for (int z : new int[] {s.z - 1, s.z + s.deep()}) count.merge(s.world.getBlockAt(x, y, z).getBlockData().getAsString(), 1, Integer::sum);
+            for (int z = s.z; z < s.z + s.deep(); z++) for (int x : new int[] {s.x - 1, s.x + s.wide()}) count.merge(s.world.getBlockAt(x, y, z).getBlockData().getAsString(), 1, Integer::sum);
+            layers.put(y, Collections.max(count.entrySet(), Map.Entry.comparingByValue()).getKey());
+        }
+        Map<Canvas.Cell, String> out = groundUnder(s);
+        out.replaceAll((c, now) -> layers.get(c.y()));
+        return out;
     }
 
     /** Runs every tick. */
     void tick() {
         for (Iterator<Job> i = jobs.iterator(); i.hasNext(); ) {
             Job j = i.next();
-            if (!work(j, PER_TICK)) { j.site.world.playSound(j.site.at(j.site.plan.width / 2, 1, j.site.plan.depth - 1).getLocation(), Sound.BLOCK_STONE_PLACE, 1, 0.8f); continue; }
+            Site s = j.placed.site;
+            if (!work(j, PER_TICK)) { s.world.playSound(s.at(s.plan.width / 2, 1, s.plan.depth - 1).getLocation(), Sound.BLOCK_STONE_PLACE, 1, 0.8f); continue; }
             i.remove();
-            Player p = Bukkit.getPlayer(j.player);
-            if (p == null) continue;
-            CashTycoon.say(p, "Your " + j.name + " is ready!", NamedTextColor.GOLD);
-            p.playSound(p, Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.7f, 1);
+            if (!j.player.isOnline()) continue;
+            CashTycoon.say(j.player, j.done, NamedTextColor.GOLD);
+            j.player.playSound(j.player, Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.7f, 1);
         }
         if (Bukkit.getCurrentTick() % 10 == 0) for (Player p : Bukkit.getOnlinePlayers()) preview(p);
     }
-    /** True when the building is done. */
+    /** True when the job is done. */
     private static boolean work(Job j, int limit) {
-        StructureRotation turn = StructureRotation.values()[j.site.turn];
         for (int n = 0; n < limit; n++) {
-            if (!j.cells.hasNext()) return true;
-            Map.Entry<Canvas.Cell, String> e = j.cells.next();
-            BlockData d = j.parsed.computeIfAbsent(e.getValue(), t -> { BlockData made = Bukkit.createBlockData(t); made.rotate(turn); return made; });
-            j.site.at(e.getKey().x(), e.getKey().y(), e.getKey().z()).setBlockData(d, false);
+            if (!j.steps.hasNext()) {
+                if (j.then == null) return true;
+                j.steps = j.then.get();
+                j.then = null;
+            } else j.steps.next().run();
         }
-        return !j.cells.hasNext();
+        return false;
     }
     /** The server is stopping, so don't leave half a building. */
-    void finishAll() { jobs.forEach(j -> work(j, Integer.MAX_VALUE)); jobs.clear(); }
+    void finishAll() {
+        for (Job j : jobs) while (!work(j, PER_TICK)) { }
+        jobs.clear();
+    }
+
+    // Nobody gets to change a building while it is being worked on.
+    private boolean busy(Block b) { return b != null && jobs.stream().anyMatch(j -> j.sites.stream().anyMatch(s -> s.contains(b))); }
+    @EventHandler(ignoreCancelled = true) public void onBreak(BlockBreakEvent e) { if (busy(e.getBlock())) e.setCancelled(true); }
+    @EventHandler(ignoreCancelled = true) public void onPlace(BlockPlaceEvent e) { if (busy(e.getBlock())) e.setCancelled(true); }
+    @EventHandler public void onTouch(PlayerInteractEvent e) { if (busy(e.getClickedBlock())) e.setCancelled(true); }
 
     private void preview(Player p) {
-        String id = Shop.tokenOf(p.getInventory().getItemInMainHand(), DEED);
-        if (id == null || !Buildings.ALL.containsKey(id)) { previews.remove(p.getUniqueId()); return; }
-        Site s = siteFor(p, id);
+        Held h = held(p.getInventory().getItemInMainHand());
+        if (h == null) { previews.remove(p.getUniqueId()); return; }
+        Site s = siteFor(p, h.id);
         Preview was = previews.get(p.getUniqueId());
-        if (was == null || !was.site.equals(s) || Bukkit.getCurrentTick() % 40 == 0) previews.put(p.getUniqueId(), was = new Preview(s, problem(s)));
-        p.sendActionBar(was.problem == null ? Component.text("Right-click to build it here", NamedTextColor.GREEN) : Component.text(was.problem, NamedTextColor.RED));
+        if (was == null || !was.site.equals(s) || Bukkit.getCurrentTick() % 40 == 0) previews.put(p.getUniqueId(), was = new Preview(s, problem(s, h.moving)));
+        p.sendActionBar(was.problem == null ? Component.text(h.moving == null ? "Right-click to build it here" : "Right-click to move it here", NamedTextColor.GREEN) : Component.text(was.problem, NamedTextColor.RED));
         Particle.DustOptions dust = new Particle.DustOptions(was.problem == null ? Color.LIME : Color.RED, 2);
         double x1 = s.x, z1 = s.z, x2 = x1 + s.wide(), z2 = z1 + s.deep(), y1 = s.y + 1.1, y2 = s.y + 1 + s.plan.height(), step = Math.max(1, (x2 - x1 + z2 - z1) / 50);
         for (double y : new double[] {y1, y2}) {

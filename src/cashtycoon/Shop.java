@@ -26,7 +26,7 @@ final class Shop implements Listener {
     /** What you get, how it looks in the menu, and whether it needs a second click because it is a big purchase. */
     record Offer(ItemStack goods, ItemStack icon, String name, long price, List<String> about, boolean confirm) {}
 
-    private static final int PAGE = 45, BACK = 45, PREVIOUS = 48, CASH = 49, NEXT = 50, CLOSE = 53;
+    private static final int MINE = 13, PAGE = 45, BACK = 45, PREVIOUS = 48, CASH = 49, NEXT = 50, CLOSE = 53;
 
     /** An open menu. No section means the front page. */
     private static final class Menu implements InventoryHolder {
@@ -130,6 +130,7 @@ final class Shop implements Listener {
                 b == null ? List.of("Claim a base to start earning") : List.of("Collect more at your base"));
         if (m.section == null) {
             for (Section s : Section.values()) m.inv.setItem(frontSlot(s), icon(new ItemStack(s.icon), s.title, NamedTextColor.GOLD, List.of("Click to look")));
+            m.inv.setItem(MINE, icon(new ItemStack(Material.CHEST), "My Buildings", NamedTextColor.AQUA, List.of("Move or delete one")));
             m.inv.setItem(22, cash);
             return;
         }
@@ -162,6 +163,7 @@ final class Shop implements Listener {
         int slot = e.getSlot();
         if (m.section == null) {
             for (Section s : Section.values()) if (slot == frontSlot(s)) later(p, m, () -> open(p, s));
+            if (slot == MINE) later(p, m, () -> p.performCommand("shop mine"));
             return;
         }
         List<Offer> all = offers.get(m.section);
@@ -211,7 +213,7 @@ final class Shop implements Listener {
 
     // ---- helpers ----
 
-    private static ItemStack icon(ItemStack i, String name, NamedTextColor color, List<String> lore) {
+    static ItemStack icon(ItemStack i, String name, NamedTextColor color, List<String> lore) {
         i.editMeta(m -> { m.customName(plain(name, color)); m.lore(lore.stream().map(l -> plain(l, NamedTextColor.GRAY)).toList()); m.addItemFlags(ItemFlag.HIDE_ATTRIBUTES); });
         return i;
     }

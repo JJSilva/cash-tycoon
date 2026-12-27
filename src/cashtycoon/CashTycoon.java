@@ -28,8 +28,9 @@ public final class CashTycoon extends JavaPlugin implements Listener {
     private Settings settings;
     private boolean loaded, dirty;
     private int seconds;
-    private final Shop shop = new Shop(this);
-    private final Builder builder = new Builder(this);
+    final Shop shop = new Shop(this);
+    private final MyBuildings mine = new MyBuildings(this);
+    final Builder builder = new Builder(this);
     private final Vehicles vehicles = new Vehicles(this);
 
     @Override public void onEnable() {
@@ -41,24 +42,26 @@ public final class CashTycoon extends JavaPlugin implements Listener {
             if (!shopFile().exists()) saveResource("shop.yml", false);
             shop.use(Shop.read(shopFile()));
             loadData();
+            builder.load();
             loaded = true;
         } catch (Exception e) {
             getLogger().severe("Not starting, and leaving your files untouched: " + e.getMessage());
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        for (Listener l : List.of(this, shop, builder, vehicles)) getServer().getPluginManager().registerEvents(l, this);
+        for (Listener l : List.of(this, shop, mine, builder, vehicles)) getServer().getPluginManager().registerEvents(l, this);
         registerCommand("tycoon", "Cash Tycoon commands", new BasicCommand() {
             @Override public void execute(CommandSourceStack from, String[] a) { command(from.getSender(), a); }
             @Override public Collection<String> suggest(CommandSourceStack from, String[] a) { return complete(from.getSender(), a); }
         });
         registerCommand("shop", "Spend your cash", new BasicCommand() {
             @Override public void execute(CommandSourceStack from, String[] a) {
-                if (from.getSender() instanceof Player p) shop.open(p, a.length == 0 ? null : Shop.Section.of(a[0]));
+                if (!(from.getSender() instanceof Player p)) return;
+                if (a.length > 0 && a[0].equalsIgnoreCase("mine")) mine.open(p); else shop.open(p, a.length == 0 ? null : Shop.Section.of(a[0]));
             }
             @Override public Collection<String> suggest(CommandSourceStack from, String[] a) {
                 String typed = a.length == 0 ? "" : a[0].toLowerCase(Locale.ROOT);
-                return a.length > 1 ? List.of() : Arrays.stream(Shop.Section.values()).map(x -> x.name().toLowerCase(Locale.ROOT)).filter(x -> x.startsWith(typed)).toList();
+                return a.length > 1 ? List.of() : java.util.stream.Stream.concat(java.util.stream.Stream.of("mine"), Arrays.stream(Shop.Section.values()).map(x -> x.name().toLowerCase(Locale.ROOT))).filter(x -> x.startsWith(typed)).toList();
             }
         });
         getServer().getScheduler().runTaskTimer(this, () -> { builder.tick(); vehicles.tick(); }, 1, 1);
@@ -491,7 +494,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
     private void command(CommandSender s, String[] a) {
         String sub = a.length == 0 ? "help" : a[0].toLowerCase(Locale.ROOT);
         boolean admin = s.hasPermission("tycoon.admin");
-        if (Set.of("create", "reset", "redraw", "delete", "list", "give", "reload").contains(sub) && !admin) {
+        if (Set.of("create", "reset", "redraw", "delete", "list", "give", "reload", "adopt").contains(sub) && !admin) {
             say(s, "That command is for admins.", NamedTextColor.RED);
             return;
         }
@@ -510,6 +513,12 @@ public final class CashTycoon extends JavaPlugin implements Listener {
                 try { n = Integer.parseInt(a[1]); } catch (RuntimeException ignored) { }
                 if (n < 1 || n > b.level) { say(s, "Use /tycoon level <1 to " + b.level + ">", NamedTextColor.RED); return; }
                 goTo((Player) s, b, w, n);
+            }
+            case "adopt" -> {
+                if (!(s instanceof Player p)) { say(s, "Join the game and look at a building to use this.", NamedTextColor.RED); return; }
+                Player owner = a.length < 2 ? p : getServer().getPlayerExact(a[1]);
+                if (owner == null) say(s, a[1] + " needs to be online.", NamedTextColor.RED);
+                else builder.adopt(p, owner.getUniqueId(), owner.getName());
             }
             case "create" -> create(s, a);
             case "reload" -> {
@@ -556,9 +565,10 @@ public final class CashTycoon extends JavaPlugin implements Listener {
             }
             default -> {
                 say(s, "/shop - buy food, weapons, blocks, houses and vehicles. It's in the pause menu too", NamedTextColor.YELLOW);
+                say(s, "/shop mine - move or delete your buildings", NamedTextColor.YELLOW);
                 say(s, "/tycoon home - go to your base", NamedTextColor.YELLOW);
                 say(s, "/tycoon level <number> - go to one of your levels", NamedTextColor.YELLOW);
-                if (admin) say(s, "Admin: create <name>, list, reset <base>, redraw <base>, delete <base>, give <player> <amount>, reload", NamedTextColor.YELLOW);
+                if (admin) say(s, "Admin: create <name>, list, reset <base>, redraw <base>, delete <base>, give <player> <amount>, adopt [player], reload", NamedTextColor.YELLOW);
             }
         }
     }
@@ -596,9 +606,9 @@ public final class CashTycoon extends JavaPlugin implements Listener {
         if (a.length == 0) a = new String[] {""};
         boolean admin = s.hasPermission("tycoon.admin");
         Collection<String> options = List.of();
-        if (a.length == 1) options = admin ? List.of("home", "help", "level", "create", "list", "reset", "redraw", "delete", "give", "reload") : List.of("home", "help", "level");
+        if (a.length == 1) options = admin ? List.of("home", "help", "level", "create", "list", "reset", "redraw", "delete", "give", "adopt", "reload") : List.of("home", "help", "level");
         else if (a.length == 2 && admin && Set.of("reset", "redraw", "delete").contains(a[0])) options = bases.keySet();
-        else if (a.length == 2 && admin && a[0].equals("give")) options = getServer().getOnlinePlayers().stream().map(Player::getName).toList();
+        else if (a.length == 2 && admin && Set.of("give", "adopt").contains(a[0])) options = getServer().getOnlinePlayers().stream().map(Player::getName).toList();
         String typed = a[a.length - 1].toLowerCase(Locale.ROOT);
         return options.stream().filter(o -> o.toLowerCase(Locale.ROOT).startsWith(typed)).toList();
     }

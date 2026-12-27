@@ -63,6 +63,13 @@ Press **Escape** and click **Shop**, or type `/shop`. It spends the cash you've 
 
 **Buildings:** hold the deed and an outline shows where it will go. Green means it fits. Right-click to build, with the front facing you. It won't build over a tycoon base or other blocks in the way. A finished building is ordinary blocks, so other players can break it unless you protect it, for example with WorldGuard.
 
+**Moving or deleting a building:** open the Shop, click **My Buildings** (or type `/shop mine`) and pick one.
+
+- **Move** is free. You get a paper that works like the deed: hold it to see the outline, then right-click. Everything inside comes along, including chest contents and anything you added or broke. Paintings, item frames and animals don't.
+- **Delete** removes the building and puts the ground back. There is no refund. Empty the chests first, or it refuses. Blocks you added yourself stay behind.
+
+Buildings put down with version 0.3.0 aren't on anyone's list. An admin can add one by looking at it and typing `/tycoon adopt <player>`, or with the spyglass button in My Buildings. The plugin works out which building it is. It can't know what the ground was like before, so if you move or delete it, the hole is filled to match the ground around it.
+
 **Vehicles:** right-click the ground or water to place one, right-click it to get in, and sneak to get out. Hit your own vehicle to pick it back up.
 
 | Vehicle | How to drive it |
@@ -98,6 +105,7 @@ These need the `tycoon.admin` permission, which operators have by default. It al
 | `/tycoon create <name>` | Build a base where you stand. Add `force` to erase blocks in the way |
 | `/tycoon list` | List bases and owners |
 | `/tycoon give <player> <amount>` | Give cash to a base owner |
+| `/tycoon adopt [player]` | Put the older building you're looking at on a player's My Buildings list, or your own |
 | `/tycoon redraw <base>` | Rebuild a base's blocks, keeping progress |
 | `/tycoon reset <base>` | Wipe the owner and progress. No confirmation |
 | `/tycoon delete <base>` | Forget a base and its progress. Blocks stay. No confirmation |
