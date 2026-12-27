@@ -34,6 +34,12 @@ public class WalkTest {
         Map<Cell, String> dug = new HashMap<>();
         for (int i = 0; i < 900; i++) dug.put(new Cell(i % 30 - 15, -61 - i / 400, i / 30), i % 7 == 0 ? "minecraft:stone" : "minecraft:grass_block[snowy=false]");
         if (!Placed.unpack(Placed.pack(dug)).equals(dug)) throw new AssertionError("the ground isn't saved right");
+        Canvas given = Custom.canvas(4, 3, List.of("minecraft:oak_door[facing=north,half=lower]|1,1,2,1", "stone|0,0,0,4 0,0,1,4", "dirt|2,-3,1,1")).finish();
+        if (given.cells.size() != 10 || !"stone".equals(given.get(3, 0, 1)) || given.height() != 1 || given.bottom() != -3) throw new AssertionError("a custom building isn't read right");
+        for (String wrong : new String[] {"stone|3,0,0,2", "stone|0,-1,3,1", "stone|0,900,0,1", "stone", "stone|1,2"}) {
+            try { Custom.canvas(4, 3, List.of(wrong)); } catch (RuntimeException e) { continue; }
+            throw new AssertionError("a custom building with a mistake was accepted: " + wrong);
+        }
         int bad = 0, n = 0;
         for (Buildings.Plan p : Buildings.ALL.values()) {
             Canvas c = Buildings.draw(p.id()); Set<Cell> seen = walk(c); List<String> missed = new ArrayList<>();

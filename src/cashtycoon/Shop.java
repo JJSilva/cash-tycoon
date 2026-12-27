@@ -42,7 +42,7 @@ final class Shop implements Listener {
 
     // ---- shop.yml ----
 
-    static Map<Section, List<Offer>> read(File file) throws Exception {
+    static Map<Section, List<Offer>> read(File file, List<Custom> custom) throws Exception {
         YamlConfiguration c = new YamlConfiguration();
         c.load(file);
         Map<Section, List<Offer>> out = new EnumMap<>(Section.class);
@@ -58,6 +58,8 @@ final class Shop implements Listener {
                     list.add(s == Section.VEHICLES ? vehicle(id, price) : building(id, price, key));
                 }
             }
+            if (s == Section.HOUSES || s == Section.BUILDINGS)
+                for (Custom o : custom) if (o.plan().house() == (s == Section.HOUSES)) list.add(building(o.plan().id(), o.price(), key));
             out.put(s, List.copyOf(list));
         }
         return out;

@@ -68,6 +68,8 @@ final class Builder implements Listener {
     private final Map<UUID, Preview> previews = new HashMap<>();
     private final List<Job> jobs = new ArrayList<>();
     private final Map<Integer, Placed> placed = new TreeMap<>();
+    /** Entries whose design is missing. They are kept as they are, so putting the file back brings them back. */
+    private final Map<String, ConfigurationSection> missing = new TreeMap<>();
     private int nextKey = 1;
 
     Builder(CashTycoon plugin) { this.plugin = plugin; }
@@ -98,7 +100,12 @@ final class Builder implements Listener {
             ConfigurationSection c = all.getConfigurationSection(k);
             String id = c.getString("type");
             World w = Bukkit.getWorld(c.getString("world"));
-            if (w == null || !Buildings.ALL.containsKey(id)) throw new IllegalArgumentException("buildings.yml " + k + ": world " + c.getString("world") + " or building " + id + " is missing");
+            if (w == null) throw new IllegalArgumentException("buildings.yml " + k + ": world " + c.getString("world") + " is missing");
+            if (!Buildings.ALL.containsKey(id)) {
+                missing.put(k, c);
+                plugin.getLogger().warning("A placed building can't be moved or deleted, because custom/" + id + ".yml is missing or has a mistake.");
+                continue;
+            }
             placed.put(Integer.parseInt(k), new Placed(Integer.parseInt(k), UUID.fromString(c.getString("owner")),
                     new Site(id, Buildings.draw(id), w, c.getInt("x"), c.getInt("y"), c.getInt("z"), c.getInt("turn")), Placed.unpack(c.getStringList("ground"))));
         }
@@ -106,6 +113,7 @@ final class Builder implements Listener {
     private void save() {
         YamlConfiguration d = new YamlConfiguration();
         d.set("next", nextKey);
+        missing.forEach((k, c) -> d.createSection("buildings." + k, c.getValues(true)));
         for (Placed b : placed.values()) {
             ConfigurationSection c = d.createSection("buildings." + b.key);
             c.set("type", b.site.id); c.set("owner", b.owner.toString()); c.set("world", b.site.world.getName());

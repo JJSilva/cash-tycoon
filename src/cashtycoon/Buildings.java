@@ -10,6 +10,13 @@ final class Buildings {
     static final Map<String, Plan> ALL = new LinkedHashMap<>();
     private static final Map<String, Canvas> DRAWN = new HashMap<>();
 
+    private static final Set<String> CUSTOM = new HashSet<>();
+
+    static boolean builtIn(String id) { return ALL.containsKey(id) && !CUSTOM.contains(id); }
+    /** Ones whose file is gone stay known until a restart, because some may still be standing. */
+    static void use(List<Custom> custom) {
+        for (Custom c : custom) { CUSTOM.add(c.plan().id()); ALL.put(c.plan().id(), c.plan()); DRAWN.remove(c.plan().id()); }
+    }
     static Canvas draw(String id) { return DRAWN.computeIfAbsent(id, i -> ALL.get(i).draw().get().finish()); }
 
     private static void house(String id, String name, String icon, Supplier<Canvas> draw) { ALL.put(id, new Plan(id, name, icon, true, draw)); }

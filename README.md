@@ -70,6 +70,21 @@ Press **Escape** and click **Shop**, or type `/shop`. It spends the cash you've 
 
 Buildings put down with version 0.3.0 aren't on anyone's list. An admin can add one by looking at it and typing `/tycoon adopt <player>`, or with the spyglass button in My Buildings. The plugin works out which building it is. It can't know what the ground was like before, so if you move or delete it, the hole is filled to match the ground around it.
 
+**Your own buildings:** put a building file in `plugins/CashTycoon/custom` and run `/tycoon reload`. It shows up in the shop with the others. The file stays on your server, and the file name (small letters, numbers, `-` and `_`) is the building's id:
+
+```yaml
+name: Garden Shed
+icon: OAK_DOOR
+price: 500
+big: false        # true puts it under Forts & Mansions instead of Houses
+width: 5          # west to east
+depth: 4          # north to south, with the front on the south side
+blocks:           # block|x,y,z,length  Each run goes east. y 0 is the ground
+  - 'minecraft:oak_planks|0,0,0,5 0,0,1,5 0,0,2,5 0,0,3,5'
+```
+
+A file with a mistake is skipped, and the reason is shown when you reload. Before changing a file, delete the copies that are already standing, because the plugin compares them to the file. Don't remove a file while its building is still standing, or it can't be moved or deleted until the file is back.
+
 **Vehicles:** right-click the ground or water to place one, right-click it to get in, and sneak to get out. Hit your own vehicle to pick it back up.
 
 | Vehicle | How to drive it |

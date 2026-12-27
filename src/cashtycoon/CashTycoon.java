@@ -33,6 +33,13 @@ public final class CashTycoon extends JavaPlugin implements Listener {
     final Builder builder = new Builder(this);
     private final Vehicles vehicles = new Vehicles(this);
 
+    private void useShop(java.util.function.Consumer<String> problem) throws Exception {
+        File folder = new File(getDataFolder(), "custom");
+        folder.mkdirs();
+        List<Custom> custom = Custom.readAll(folder, problem);
+        Buildings.use(custom);
+        shop.use(Shop.read(shopFile(), custom));
+    }
     @Override public void onEnable() {
         saveDefaultConfig();
         try {
@@ -40,7 +47,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
             settings = readSettings();
             settings.warnings().forEach(getLogger()::warning);
             if (!shopFile().exists()) saveResource("shop.yml", false);
-            shop.use(Shop.read(shopFile()));
+            useShop(getLogger()::warning);
             loadData();
             builder.load();
             loaded = true;
@@ -524,7 +531,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
             case "reload" -> {
                 try {
                     Settings read = readSettings();
-                    shop.use(Shop.read(shopFile()));
+                    useShop(t -> say(s, t, NamedTextColor.YELLOW));
                     settings = read;
                     settings.warnings().forEach(t -> say(s, t, NamedTextColor.YELLOW));
                     signs.values().forEach(Entity::remove);
