@@ -5,7 +5,7 @@ import org.bukkit.configuration.ConfigurationSection;
 
 /** Config, parsed and checked up front so a typo is reported instead of breaking the game. */
 record Settings(long startingCash, boolean pvp, String floor, Pos claim, Pos collector, Map<String, Upgrade> upgrades,
-                Levels levels, List<String> warnings) {
+                Levels levels, boolean turnCamera, List<String> warnings) {
     static final int HALF = 10, HEIGHT = 8;
 
     record Pos(int x, int y, int z) {
@@ -96,7 +96,7 @@ record Settings(long startingCash, boolean pvp, String floor, Pos claim, Pos col
         });
         return new Settings(number(c, "starting-cash", "config"), c.getBoolean("pvp-in-bases"),
                 c.getString("floor", "SMOOTH_STONE"), claim, collector, Collections.unmodifiableMap(ups),
-                levels, warnings);
+                levels, c.getBoolean("velodrome-turn-camera", true), warnings);
     }
 
     private static Levels levels(ConfigurationSection c) {

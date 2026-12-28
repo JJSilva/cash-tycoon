@@ -22,6 +22,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class CashTycoon extends JavaPlugin implements Listener, TabExecutor {
     private final Map<String, Base> bases = new TreeMap<>();
+    private final Map<String, Velodrome> velodromes = new TreeMap<>();
+    private final Bikes bikes = new Bikes(this);
     private final Map<String, TextDisplay> signs = new HashMap<>();
     private final Map<UUID, String> standingOn = new HashMap<>();
     private Settings settings;
@@ -42,6 +44,7 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
             return;
         }
         getServer().getPluginManager().registerEvents(this, this);
+        getServer().getPluginManager().registerEvents(bikes, this);
         getCommand("tycoon").setExecutor(this);
         getCommand("tycoon").setTabCompleter(this);
         // Repaint pads once worlds are up, so bases from older versions get the new ones.
@@ -49,11 +52,15 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
             World w = getServer().getWorld(b.world);
             if (w != null) drawPads(b, w);
         }));
+        // Finish any velodrome the last shutdown interrupted.
+        getServer().getScheduler().runTask(this, () -> velodromes.values().forEach(v -> { if (!v.built) build(v, getServer().getConsoleSender()); }));
+        getServer().getScheduler().runTaskTimer(this, bikes::tick, 1, 1);
         getServer().getScheduler().runTaskTimer(this, this::everySecond, 20, 20);
-        getLogger().info("Ready: " + settings.upgrades().size() + " upgrades, " + bases.size() + " bases");
+        getLogger().info("Ready: " + settings.upgrades().size() + " upgrades, " + bases.size() + " bases, " + velodromes.size() + " velodromes");
     }
 
     @Override public void onDisable() {
+        bikes.removeAll();
         signs.values().forEach(Entity::remove);
         signs.clear();
         if (loaded) saveData();
@@ -111,6 +118,13 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
         if (!dataFile().exists()) return;
         YamlConfiguration d = new YamlConfiguration();
         d.load(dataFile());
+        ConfigurationSection tracks = d.getConfigurationSection("velodromes");
+        if (tracks != null) for (String id : tracks.getKeys(false)) {
+            ConfigurationSection c = tracks.getConfigurationSection(id);
+            Velodrome v = new Velodrome(id, c.getString("world"), c.getInt("x"), c.getInt("y"), c.getInt("z"));
+            v.built = c.getBoolean("built");
+            velodromes.put(id, v);
+        }
         ConfigurationSection all = d.getConfigurationSection("bases");
         if (all == null) return;
         for (String id : all.getKeys(false)) {
@@ -140,6 +154,10 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
             c.set("upgrades", new ArrayList<>(b.owned));
             c.set("level", b.level); c.set("level-droppers", b.levelDroppers); c.set("overdrives", b.boosts);
         }
+        for (Velodrome v : velodromes.values()) {
+            ConfigurationSection c = d.createSection("velodromes." + v.id);
+            c.set("world", v.world); c.set("x", v.x); c.set("y", v.y); c.set("z", v.z); c.set("built", v.built);
+        }
         try {
             // Write beside the real file and swap, so a crash can't leave half a save.
             Path tmp = new File(getDataFolder(), "data.yml.tmp").toPath();
@@ -160,13 +178,17 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
             if (p != null) {
                 b.earn(settings);
                 dirty = true;
-                p.sendActionBar(Component.text("Cash $" + money(b.cash) + "   +$" + money(b.income(settings))
+                if (!bikes.riding(p)) p.sendActionBar(Component.text("Cash $" + money(b.cash) + "   +$" + money(b.income(settings))
                         + "/s   Collector $" + money(b.collector), NamedTextColor.GREEN));
             }
             World w = getServer().getWorld(b.world);
             if (w == null || !w.isChunkLoaded(b.x >> 4, b.z >> 4)) continue;
             updateSigns(b, w);
             if (p != null && seconds % 2 == 0) dropItems(b, w);
+        }
+        for (Velodrome v : velodromes.values()) {
+            World w = getServer().getWorld(v.world);
+            if (w != null && v.built) bikes.park(v, w);
         }
         if (dirty && seconds % 60 == 0) saveData();
     }
@@ -316,6 +338,89 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
         return true;
     }
 
+    // ---- velodromes ----
+
+    Velodrome velodrome(String id) { return velodromes.get(id); }
+    boolean turnCamera() { return settings.turnCamera(); }
+
+    /** A velodrome is about 200,000 blocks, so it goes up a little each tick instead of freezing the server. */
+    private boolean build(Velodrome v, CommandSender s) {
+        World w = getServer().getWorld(v.world);
+        if (w == null) return false;
+        bikes.remove(v);
+        v.built = false;
+        Map<String, BlockData> made = new HashMap<>();
+        new org.bukkit.scheduler.BukkitRunnable() {
+            int x = -Velodrome.HX, z = -Velodrome.HZ;
+            @Override public void run() {
+                if (velodromes.get(v.id) != v) { cancel(); return; }
+                long stop = System.nanoTime() + 15_000_000;
+                while (System.nanoTime() < stop) {
+                    for (int y = 0; y <= Velodrome.TOP; y++) {
+                        BlockData data = made.computeIfAbsent(Velodrome.blockAt(x, y, z), Bukkit::createBlockData);
+                        Block k = w.getBlockAt(v.x + x, v.y + y, v.z + z);
+                        if (!k.getBlockData().equals(data)) k.setBlockData(data, false);
+                    }
+                    if (++z <= Velodrome.HZ) continue;
+                    z = -Velodrome.HZ;
+                    if (++x <= Velodrome.HX) continue;
+                    cancel();
+                    v.built = true;
+                    saveData();
+                    say(s, "Velodrome " + v.id + " is ready. Right-click a parked bike, or use /tycoon ride.", NamedTextColor.GREEN);
+                    return;
+                }
+            }
+        }.runTaskTimer(this, 1, 1);
+        return true;
+    }
+
+    private void createVelodrome(CommandSender s, String[] a) {
+        boolean force = a[a.length - 1].equalsIgnoreCase("force");
+        Location at = place(s, a, 3, a.length - (force ? 1 : 0), "/tycoon create <name> velodrome");
+        if (at == null) return;
+        World w = at.getWorld();
+        Velodrome v = new Velodrome(a[1].toLowerCase(Locale.ROOT), w.getName(), at.getBlockX(), at.getBlockY(), at.getBlockZ());
+        if (v.y < w.getMinHeight() || v.y + Velodrome.TOP >= w.getMaxHeight()) { say(s, "Too high or too low here.", NamedTextColor.RED); return; }
+        if (taken(s, v.id)) return;
+        String size = "A velodrome is " + (2 * Velodrome.HX + 1) + "x" + (2 * Velodrome.HZ + 1) + ".";
+        for (Base o : bases.values()) if (v.overlaps(o)) { say(s, "Too close to " + o.id + ". " + size, NamedTextColor.RED); return; }
+        for (Velodrome o : velodromes.values()) if (v.overlaps(o)) { say(s, "Too close to " + o.id + ". " + size, NamedTextColor.RED); return; }
+        if (!force) {
+            int count = 0;
+            for (int x = -Velodrome.HX; x <= Velodrome.HX; x++) for (int y = 1; y <= Velodrome.TOP; y++) for (int z = -Velodrome.HZ; z <= Velodrome.HZ; z++)
+                if (!w.getBlockAt(v.x + x, v.y + y, v.z + z).getType().isAir()) count++;
+            if (count > 0) { say(s, size + " " + count + " blocks are in the way and would be erased. Move, or add 'force' to the end to erase them.", NamedTextColor.RED); return; }
+        }
+        velodromes.put(v.id, v);
+        saveData();
+        say(s, "Building velodrome " + v.id + ". This takes a little while.", NamedTextColor.YELLOW);
+        build(v, s);
+    }
+
+    private void changeVelodrome(CommandSender s, Velodrome v, String how) {
+        if (how.equals("reset")) { say(s, "A velodrome has no owner or progress to reset. Use redraw to repair it.", NamedTextColor.RED); return; }
+        if (how.equals("delete")) {
+            velodromes.remove(v.id); bikes.remove(v); saveData();
+            say(s, "Deleted " + v.id + ". Its blocks are still there.", NamedTextColor.GREEN);
+        } else if (!v.built) say(s, v.id + " is still being built.", NamedTextColor.RED);
+        else if (build(v, s)) say(s, "Rebuilding " + v.id + ".", NamedTextColor.YELLOW);
+        else say(s, "World " + v.world + " isn't loaded.", NamedTextColor.RED);
+    }
+
+    private void rideBike(CommandSender s, String[] a) {
+        if (!(s instanceof Player p)) { say(s, "Only players can ride.", NamedTextColor.RED); return; }
+        if (bikes.riding(p)) { say(s, "You're already riding. Sneak to get off.", NamedTextColor.RED); return; }
+        Location at = p.getLocation();
+        Velodrome v = a.length > 1 ? velodromes.get(a[1].toLowerCase(Locale.ROOT)) : velodromes.values().stream()
+                .filter(o -> o.built && o.world.equals(p.getWorld().getName()))
+                .min(Comparator.comparingDouble(o -> Math.hypot(o.x - at.getX(), o.z - at.getZ()))).orElse(null);
+        World w = v == null || !v.built ? null : getServer().getWorld(v.world);
+        if (w == null) { say(s, "There's no finished velodrome " + (a.length > 1 ? "called " + a[1] : "in this world") + ".", NamedTextColor.RED); return; }
+        int bike = java.util.concurrent.ThreadLocalRandom.current().nextInt(Bikes.COUNT);
+        p.teleportAsync(bikes.beside(v, w, bike)).thenAccept(ok -> { if (ok) bikes.start(p, v, bike); });
+    }
+
     // ---- stepping on pads ----
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -443,7 +548,7 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
     // ---- protecting bases ----
 
     private boolean blocked(Player p, Block k) {
-        return baseAt(k.getWorld().getName(), k.getX(), k.getY(), k.getZ()) != null && (p == null || !p.hasPermission("tycoon.admin"));
+        return protectedAt(k.getLocation()) && (p == null || !p.hasPermission("tycoon.admin"));
     }
     @EventHandler(ignoreCancelled = true) public void onBreak(BlockBreakEvent e) { if (blocked(e.getPlayer(), e.getBlock())) e.setCancelled(true); }
     @EventHandler(ignoreCancelled = true) public void onPlace(BlockPlaceEvent e) { if (blocked(e.getPlayer(), e.getBlock())) e.setCancelled(true); }
@@ -463,7 +568,7 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
         if (settings.pvp() || !(e.getEntity() instanceof Player victim)) return;
         Entity from = e.getDamager() instanceof Projectile shot && shot.getShooter() instanceof Player s ? s : e.getDamager();
         Location at = victim.getLocation();
-        if (from instanceof Player && baseAt(at.getWorld().getName(), at.getBlockX(), at.getBlockY(), at.getBlockZ()) != null) e.setCancelled(true);
+        if (from instanceof Player && protectedAt(at)) e.setCancelled(true);
     }
 
     // ---- commands ----
@@ -491,6 +596,7 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
                 if (n < 1 || n > b.level) { say(s, "Use /tycoon level <1 to " + b.level + ">", NamedTextColor.RED); return true; }
                 goTo((Player) s, b, w, n);
             }
+            case "ride" -> rideBike(s, a);
             case "create" -> create(s, a);
             case "reload" -> {
                 try {
@@ -502,6 +608,8 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
                 } catch (Exception e) { say(s, "Kept the old settings. Problem: " + e.getMessage(), NamedTextColor.RED); }
             }
             case "list" -> {
+                for (Velodrome v : velodromes.values()) say(s, v.id + ": velodrome" + (v.built ? "" : ", still building")
+                        + " at " + v.x + " " + v.y + " " + v.z + " in " + v.world, NamedTextColor.YELLOW);
                 if (bases.isEmpty()) say(s, "No bases yet. Stand somewhere open and run /tycoon create <name>.", NamedTextColor.YELLOW);
                 for (Base b : bases.values()) say(s, b.id + ": " + (b.owner == null ? "free" : b.ownerName + ", level " + b.level + ", $" + money(b.cash))
                         + " at " + b.x + " " + b.y + " " + b.z + " in " + b.world, NamedTextColor.YELLOW);
@@ -518,6 +626,8 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
                 say(s, a[1] + " doesn't own a base.", NamedTextColor.RED);
             }
             case "reset", "redraw", "delete" -> {
+                Velodrome v = a.length < 2 ? null : velodromes.get(a[1].toLowerCase(Locale.ROOT));
+                if (v != null) { changeVelodrome(s, v, sub); return true; }
                 Base b = a.length < 2 ? null : bases.get(a[1].toLowerCase(Locale.ROOT));
                 if (b == null) { say(s, "Use /tycoon " + sub + " <base>. See /tycoon list.", NamedTextColor.RED); return true; }
                 if (sub.equals("delete")) {
@@ -535,28 +645,24 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
             default -> {
                 say(s, "/tycoon home - go to your base", NamedTextColor.YELLOW);
                 say(s, "/tycoon level <number> - go to one of your levels", NamedTextColor.YELLOW);
-                if (admin) say(s, "Admin: create <name>, list, reset <base>, redraw <base>, delete <base>, give <player> <amount>, reload", NamedTextColor.YELLOW);
+                say(s, "/tycoon ride - ride a bike at the velodrome", NamedTextColor.YELLOW);
+                if (admin) say(s, "Admin: create <name>, create <name> velodrome, list, reset <base>, redraw <base>, delete <base>, give <player> <amount>, reload", NamedTextColor.YELLOW);
             }
         }
         return true;
     }
 
     private void create(CommandSender s, String[] a) {
-        World w; int x, y, z;
+        if (a.length > 2 && a[2].equalsIgnoreCase("velodrome")) { createVelodrome(s, a); return; }
         boolean force = a[a.length - 1].equalsIgnoreCase("force");
-        int n = a.length - (force ? 1 : 0);
-        if (n < 2 || !a[1].matches("[A-Za-z0-9_-]{1,20}")) { say(s, "Use /tycoon create <name> (letters, numbers, - and _)", NamedTextColor.RED); return; }
-        if (n == 6) {
-            w = getServer().getWorld(a[2]);
-            try { x = Integer.parseInt(a[3]); y = Integer.parseInt(a[4]); z = Integer.parseInt(a[5]); }
-            catch (NumberFormatException e) { say(s, "Coordinates must be whole numbers.", NamedTextColor.RED); return; }
-        } else if (n == 2 && s instanceof Player p) {
-            w = p.getWorld(); x = p.getLocation().getBlockX(); y = p.getLocation().getBlockY() - 1; z = p.getLocation().getBlockZ();
-        } else { say(s, "From the console: /tycoon create <name> <world> <x> <floor y> <z>", NamedTextColor.RED); return; }
-        if (w == null) { say(s, "No such world.", NamedTextColor.RED); return; }
+        Location at = place(s, a, 2, a.length - (force ? 1 : 0), "/tycoon create <name>");
+        if (at == null) return;
+        World w = at.getWorld();
+        int x = at.getBlockX(), y = at.getBlockY(), z = at.getBlockZ();
         if (y < w.getMinHeight() || y + Settings.HEIGHT >= w.getMaxHeight()) { say(s, "Too high or too low here.", NamedTextColor.RED); return; }
         Base b = new Base(a[1].toLowerCase(Locale.ROOT), w.getName(), x, y, z);
-        if (bases.containsKey(b.id)) { say(s, "There is already a base called " + b.id + ".", NamedTextColor.RED); return; }
+        if (taken(s, b.id)) return;
+        for (Velodrome o : velodromes.values()) if (o.overlaps(b)) { say(s, "Too close to velodrome " + o.id + ".", NamedTextColor.RED); return; }
         for (Base o : bases.values()) if (b.overlaps(o)) { say(s, "Too close to " + o.id + ". Bases are 21x21; centers must be at least 21 apart.", NamedTextColor.RED); return; }
         if (!force) {
             int h = Settings.HALF, count = 0;
@@ -570,11 +676,29 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
         say(s, "Created base " + b.id + ". Step on the light blue pad to claim it.", NamedTextColor.GREEN);
     }
 
+    private boolean taken(CommandSender s, String id) {
+        if (!bases.containsKey(id) && !velodromes.containsKey(id)) return false;
+        say(s, "There is already something called " + id + ".", NamedTextColor.RED);
+        return true;
+    }
+    /** The floor block to build around: under the player, or from "world x y z" starting at that argument. Null if it was wrong. */
+    private Location place(CommandSender s, String[] a, int from, int end, String usage) {
+        if (end < 2 || !a[1].matches("[A-Za-z0-9_-]{1,20}")) { say(s, "Use " + usage + " (letters, numbers, - and _)", NamedTextColor.RED); return null; }
+        if (end == from && s instanceof Player p) return p.getLocation().toBlockLocation().subtract(0, 1, 0);
+        if (end != from + 4) { say(s, "From the console: " + usage + " <world> <x> <floor y> <z>", NamedTextColor.RED); return null; }
+        World w = getServer().getWorld(a[from]);
+        if (w == null) { say(s, "No such world.", NamedTextColor.RED); return null; }
+        try { return new Location(w, Integer.parseInt(a[from + 1]), Integer.parseInt(a[from + 2]), Integer.parseInt(a[from + 3])); }
+        catch (NumberFormatException e) { say(s, "Coordinates must be whole numbers.", NamedTextColor.RED); return null; }
+    }
+
     @Override public List<String> onTabComplete(CommandSender s, Command c, String label, String[] a) {
         boolean admin = s.hasPermission("tycoon.admin");
         Collection<String> options = List.of();
-        if (a.length == 1) options = admin ? List.of("home", "help", "level", "create", "list", "reset", "redraw", "delete", "give", "reload") : List.of("home", "help", "level");
-        else if (a.length == 2 && admin && Set.of("reset", "redraw", "delete").contains(a[0])) options = bases.keySet();
+        if (a.length == 1) options = admin ? List.of("home", "help", "level", "ride", "create", "list", "reset", "redraw", "delete", "give", "reload") : List.of("home", "help", "level", "ride");
+        else if (a.length == 2 && admin && Set.of("reset", "redraw", "delete").contains(a[0])) { options = new TreeSet<>(bases.keySet()); options.addAll(velodromes.keySet()); }
+        else if (a.length == 2 && a[0].equals("ride")) options = velodromes.keySet();
+        else if (a.length == 3 && admin && a[0].equals("create")) options = List.of("velodrome", "force");
         else if (a.length == 2 && a[0].equals("give")) return null;
         String typed = a[a.length - 1].toLowerCase(Locale.ROOT);
         return options.stream().filter(o -> o.startsWith(typed)).toList();
@@ -582,6 +706,11 @@ public final class CashTycoon extends JavaPlugin implements Listener, TabExecuto
 
     // ---- helpers ----
 
+    private boolean protectedAt(Location at) {
+        String w = at.getWorld().getName();
+        int x = at.getBlockX(), y = at.getBlockY(), z = at.getBlockZ();
+        return baseAt(w, x, y, z) != null || velodromes.values().stream().anyMatch(v -> v.contains(w, x, y, z));
+    }
     private Base baseAt(String w, int x, int y, int z) {
         Base found = null;
         for (Base b : bases.values()) if (b.contains(w, x, y, z) && (found == null || b.y > found.y)) found = b;

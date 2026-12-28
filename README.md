@@ -31,6 +31,7 @@ They all loaded together, but playing from Bedrock Edition hasn't been tested.
 - **Iron pad:** elevator. Jump to go up, sneak to go down. There are stairs too
 - `/tycoon home`: go back to your base
 - `/tycoon level <number>`: go to one of your levels
+- `/tycoon ride`: ride a bike at the [velodrome](#velodrome)
 
 Bases earn only while their owner is online. Progress is saved.
 
@@ -45,6 +46,31 @@ Fill the ground floor and you can buy Level 2, then Level 3, and so on. Each lev
 ![Four levels with two sides removed](docs/cutaway.jpg)
 
 *These pictures are 3D renders of the exact blocks the plugin placed on a test server, not in-game screenshots. The last one has two sides removed to show the inside.*
+
+## Velodrome
+
+![The velodrome with its roof and front wall cut away](docs/velo-cutaway.jpg)
+
+An indoor cycling track you can ride, modeled on the [VELO Sports Center](https://www.dignityhealthsportspark.com/about/venues/velodrome) in Carson, California. It is built at one block per meter: a 250 m wooden track, 7 m wide, banked 45 degrees in the turns.
+
+Stand where the middle should go and run `/tycoon create <name> velodrome`. It needs a clear, flat 113x89 area, 19 blocks high. Anyone can ride; it isn't part of a base and doesn't earn cash.
+
+**To ride,** walk in through the front doors and right-click a parked bike, or run `/tycoon ride` from anywhere.
+
+| Key | What it does |
+|---|---|
+| W / S | Pedal / brake |
+| A / D | Steer down / up the banking. Diving gains speed, climbing costs it |
+| Sprint | Go faster, up to about 45 mph |
+| Sneak | Get off |
+
+Laps are timed from the finish line, and your best is kept until you get off. Your view turns with the track; set `velodrome-turn-camera: false` in `config.yml` if you'd rather steer it yourself.
+
+| Inside | Bikes |
+|---|---|
+| ![Inside the velodrome](docs/velo-inside.jpg) | ![Parked bikes](docs/velo-parked.jpg) |
+
+The track's size and turn banking are the real figures. The banking on the straights (13 degrees), the length of the straights and the outside of the building are estimates.
 
 ## Set up
 
@@ -61,11 +87,12 @@ These need the `tycoon.admin` permission, which operators have by default. It al
 | Command | What it does |
 |---|---|
 | `/tycoon create <name>` | Build a base where you stand. Add `force` to erase blocks in the way |
-| `/tycoon list` | List bases and owners |
+| `/tycoon create <name> velodrome` | Build a velodrome around you. `force` works here too |
+| `/tycoon list` | List bases, owners and velodromes |
 | `/tycoon give <player> <amount>` | Give cash to a base owner |
-| `/tycoon redraw <base>` | Rebuild a base's blocks, keeping progress |
+| `/tycoon redraw <name>` | Rebuild a base's or velodrome's blocks, keeping progress |
 | `/tycoon reset <base>` | Wipe the owner and progress. No confirmation |
-| `/tycoon delete <base>` | Forget a base and its progress. Blocks stay. No confirmation |
+| `/tycoon delete <name>` | Forget a base and its progress, or a velodrome. Blocks stay. No confirmation |
 | `/tycoon reload` | Reload `config.yml` |
 
 ## Customize

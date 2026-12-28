@@ -69,6 +69,58 @@ public class RulesTest {
         rejects("upgrades.walls.button", "0,0,3", "overlaps");
         rejects("upgrades.walls.button", "50,0,3", "outside");
         rejects("upgrades.walls.build", List.of("1,1,1 STONE"), "expected");
+        track();
         System.out.println(n + " checks passed");
     }
+
+    static void track() {
+        double lap = 0, steepest = 0, flattest = 90;
+        for (double at = 0; at < Velodrome.EDGE; at += 0.05) {
+            var a = Velodrome.spot(at, 0.2); var b = Velodrome.spot(at + 0.05, 0.2); var in = Velodrome.spot(at, 0);
+            lap += Math.hypot(a.x() - b.x(), a.z() - b.z());
+            steepest = Math.max(steepest, Math.toDegrees(a.bank())); flattest = Math.min(flattest, Math.toDegrees(a.bank()));
+            var top = Velodrome.spot(at, Velodrome.widthAt(at));
+            double wide = Math.sqrt(Math.pow(top.x() - in.x(), 2) + Math.pow(top.y() - in.y(), 2) + Math.pow(top.z() - in.z(), 2));
+            if (Math.abs(wide - 7) > 1e-6) throw new AssertionError("track is " + wide + " wide at " + at);
+            if (Math.abs((b.x() - a.x()) * a.tx() + (b.z() - a.z()) * a.tz() - Math.hypot(a.x() - b.x(), a.z() - b.z())) > 1e-3) throw new AssertionError("wrong way at " + at);
+        }
+        check(Math.abs(lap - 250) < 0.05, "a lap is 250 m, not " + lap);
+        check(Math.abs(steepest - 45) < 0.01 && Math.abs(flattest - 13) < 0.01, "banking");
+        // The smooth line bikes follow has to match the blocks, and riders need clear air above it.
+        double worst = 0;
+        for (double at = 0; at < Velodrome.EDGE; at += 0.25) for (double lane = Ride.LOWEST; lane <= Ride.HIGHEST; lane += 0.05) {
+            var p = Velodrome.spot(at, lane * Velodrome.widthAt(at));
+            int x = (int) Math.floor(p.x() + 0.5), z = (int) Math.floor(p.z() + 0.5), y = 0;
+            while (!open(Velodrome.blockAt(x, y + 1, z))) y++;
+            double top = y - (Velodrome.blockAt(x, y, z).endsWith("[type=bottom]") ? 0.5 : 0);
+            worst = Math.max(worst, Math.abs(top - p.y()));
+            for (int up = 1; up <= 3; up++) if (!open(Velodrome.blockAt(x, y + up, z))) throw new AssertionError("blocked at " + x + "," + z);
+        }
+        System.out.printf("blocks are within %.2f of the smooth track%n", worst);
+        check(worst < 1.3, "blocks follow the track");
+        // You can walk in from outside to the infield without jumping.
+        double was = 0;
+        for (int z = Velodrome.HZ; z >= 0; z--) {
+            int y = 0;
+            while (!open(Velodrome.blockAt(1, y + 1, z))) y++;
+            double top = y - (Velodrome.blockAt(1, y, z).endsWith("[type=bottom]") ? 0.5 : 0);
+            check(top - was <= 0.5, "step of " + (top - was) + " at z " + z); was = top;
+        }
+        var other = new Velodrome("b", "w", 113, 64, 0); var v = new Velodrome("a", "w", 0, 64, 0);
+        check(!v.overlaps(other) && v.overlaps(new Velodrome("b", "w", 112, 64, 0)), "velodrome spacing");
+        check(v.overlaps(new Base("b", "w", 66, 0, 0)) && !v.overlaps(new Base("b", "w", 67, 0, 0)), "base spacing");
+
+        Ride r = new Ride(0);
+        for (int i = 0; i < 20 * 120; i++) { r.tick(true, false, false, false, false); if (r.lane < Ride.LOWEST || r.lane > Ride.HIGHEST) throw new AssertionError("left the track"); }
+        check(r.laps >= 5 && r.speed <= Ride.CRUISE + 1e-9 && r.speed > 14, "steady laps: " + r.laps + " at " + r.speed);
+        System.out.println("cruising lap " + Ride.time(r.bestTicks) + ", " + r.mph() + " mph");
+        check(Math.abs(r.lastTicks / 20.0 - 250 / Ride.CRUISE) < 1, "lap time fits the speed");
+        double v0 = r.speed; for (int i = 0; i < 40; i++) r.tick(false, false, false, true, false);
+        check(r.speed < v0 && r.lane > 0.5, "climbing costs speed");
+        double v1 = r.speed; for (int i = 0; i < 20; i++) r.tick(false, false, true, false, false);
+        check(r.speed > v1, "diving gains speed");
+        for (int i = 0; i < 100; i++) r.tick(false, true, false, false, false);
+        check(r.speed == 0, "brakes stop the bike");
+    }
+    static boolean open(String block) { return block.equals("air") || block.startsWith("light["); }
 }
