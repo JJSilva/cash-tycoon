@@ -68,7 +68,7 @@ final class Base {
         if (level < maxLevel) { level++; levelDroppers = 0; } else boosts++;
         return Buy.OK;
     }
-    private boolean pay(long price) {
+    boolean pay(long price) {
         if (cash < price) return false;
         cash -= price;
         return true;

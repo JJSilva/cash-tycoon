@@ -1,6 +1,6 @@
 # Cash Tycoon
 
-A small tycoon game for Minecraft Paper servers. Claim a base, earn cash, and step on pads to buy droppers, walls and a money vault that appear around you.
+A small tycoon game for Minecraft Paper servers. Claim a base, earn cash, and step on pads to buy droppers, walls and a money vault that appear around you. Then spend it in the shop on food, weapons, houses, castles and things you can fly.
 
 ![A 12-level Cash Tycoon tower](docs/tower.jpg)
 
@@ -45,7 +45,63 @@ Fill the ground floor and you can buy Level 2, then Level 3, and so on. Each lev
 
 ![Four levels with two sides removed](docs/cutaway.jpg)
 
-*These pictures are 3D renders of the exact blocks the plugin placed on a test server, not in-game screenshots. The last one has two sides removed to show the inside.*
+*The pictures in this section are 3D renders of the exact blocks the plugin placed on a test server, not in-game screenshots. The last one has two sides removed to show the inside.*
+
+## Shop
+
+Press **Escape** and click **Shop**, or type `/shop`. It spends the cash you've collected at your base.
+
+![The Shop button in the pause menu](docs/shop.jpg)
+
+| Section | What's in it |
+|---|---|
+| Food | Bread to enchanted golden apples |
+| Weapons & Armor | Swords, axes, bows, tridents, armor and tools. No guns |
+| Blocks | Building blocks in stacks |
+| Houses | 20 houses, from a $500 tent to a $1M villa |
+| Forts & Mansions | 15 big builds, from a $5,000 watchtower to a $50M skyscraper |
+| Vehicles | Jet ski, submarine, helicopter and airplane |
+
+**Buildings:** hold the deed and an outline shows where it will go. Green means it fits. Right-click to build, with the front facing you. It won't build over a tycoon base, a velodrome or other blocks in the way. A finished building is ordinary blocks, so other players can break it unless you protect it, for example with WorldGuard.
+
+**Moving or deleting a building:** open the Shop, click **My Buildings** (or type `/shop mine`) and pick one.
+
+- **Move** is free. You get a paper that works like the deed: hold it to see the outline, then right-click. Everything inside comes along, including chest contents and anything you added or broke. Paintings, item frames and animals don't.
+- **Delete** removes the building and puts the ground back. There is no refund. Empty the chests first, or it refuses. Blocks you added yourself stay behind.
+
+Buildings put down with version 0.3.0 aren't on anyone's list. An admin can add one by looking at it and typing `/tycoon adopt <player>`, or with the spyglass button in My Buildings. The plugin works out which building it is. It can't know what the ground was like before, so if you move or delete it, the hole is filled to match the ground around it.
+
+**Your own buildings:** put a building file in `plugins/CashTycoon/custom` and run `/tycoon reload`. It shows up in the shop with the others. The file stays on your server, and the file name (small letters, numbers, `-` and `_`) is the building's id:
+
+```yaml
+name: Garden Shed
+icon: OAK_DOOR
+price: 500
+big: false        # true puts it under Forts & Mansions instead of Houses
+width: 5          # west to east
+depth: 4          # north to south, with the front on the south side
+blocks:           # block|x,y,z,length  Each run goes east. y 0 is the ground
+  - 'minecraft:oak_planks|0,0,0,5 0,0,1,5 0,0,2,5 0,0,3,5'
+```
+
+A file with a mistake is skipped, and the reason is shown when you reload. Before changing a file, delete the copies that are already standing, because the plugin compares them to the file. Don't remove a file while its building is still standing, or it can't be moved or deleted until the file is back.
+
+**Vehicles:** right-click the ground or water to place one, right-click it to get in, and sneak to get out. Hit your own vehicle to pick it back up.
+
+| Vehicle | How to drive it |
+|---|---|
+| Jet ski | Forward and back, steer by looking. Water only |
+| Submarine | Goes where you look, jump to rise. Deep water only |
+| Helicopter | Jump to rise, look where you want to go and hold forward |
+| Airplane | Hold forward to speed up, then look up to take off |
+
+No water on your map? The shop also sells a Jet Ski Lake and a Submarine Tank.
+
+![Some of the buildings](docs/buildings.jpg)
+
+![Flying the airplane](docs/airplane.jpg)
+
+**Bedrock and PlayStation players** (through Geyser) should type `/shop`, because the pause menu button is for Java Edition. Geyser doesn't show the vehicle models, so they'll see a minecart with a colored block in it. This comes from reading Geyser's code and hasn't been tried on a console.
 
 ## Velodrome
 
@@ -55,7 +111,7 @@ An indoor cycling track you can ride, modeled on the [VELO Sports Center](https:
 
 Stand where the middle should go and run `/tycoon create <name> velodrome`. It needs a clear, flat 113x89 area, 19 blocks high. Anyone can ride; it isn't part of a base and doesn't earn cash.
 
-**To ride,** walk in through the front doors and right-click a parked bike, or run `/tycoon ride` from anywhere.
+**To ride,** walk in through the front doors and right-click a parked bike, or run `/tycoon ride` from anywhere in the same world.
 
 | Key | What it does |
 |---|---|
@@ -70,13 +126,14 @@ Laps are timed from the finish line, and your best is kept until you get off. Yo
 |---|---|
 | ![Inside the velodrome](docs/velo-inside.jpg) | ![Parked bikes](docs/velo-parked.jpg) |
 
-The track's size and turn banking are the real figures. The banking on the straights (13 degrees), the length of the straights and the outside of the building are estimates.
+*The pictures in this section are 3D renders too.* The track's size and turn banking are the real figures. The banking on the straights (13 degrees), the length of the straights and the outside of the building are estimates.
 
 ## Set up
 
-1. Put the plugin jar in your server's `plugins` folder and restart.
-2. Stand in an open area and run `/tycoon create base1`. A 21x21 base is built around you.
-3. Make more bases with centers at least 21 blocks apart. Keep the sky above them clear, because levels build upward.
+1. Download `CashTycoon-<version>.jar` from the [latest release](https://github.com/JJSilva/cash-tycoon/releases/latest).
+2. Put the jar in your server's `plugins` folder and restart.
+3. Stand in an open area and run `/tycoon create base1`. A 21x21 base is built around you.
+4. Make more bases with centers at least 21 blocks apart. Keep the sky above them clear, because levels build upward.
 
 **Updating from an older version:** stop the server, replace the old jar and start it again. Progress is kept, and the new settings are added to the end of your `config.yml`.
 
@@ -90,18 +147,21 @@ These need the `tycoon.admin` permission, which operators have by default. It al
 | `/tycoon create <name> velodrome` | Build a velodrome around you. `force` works here too |
 | `/tycoon list` | List bases, owners and velodromes |
 | `/tycoon give <player> <amount>` | Give cash to a base owner |
+| `/tycoon adopt [player]` | Put the older building you're looking at on a player's My Buildings list, or your own |
 | `/tycoon redraw <name>` | Rebuild a base's or velodrome's blocks, keeping progress |
 | `/tycoon reset <base>` | Wipe the owner and progress. No confirmation |
 | `/tycoon delete <name>` | Forget a base and its progress, or a velodrome. Blocks stay. No confirmation |
-| `/tycoon reload` | Reload `config.yml` |
+| `/tycoon reload` | Reload `config.yml` and `shop.yml` |
 
 ## Customize
 
-Prices, income, blocks, pad positions and upgrades are all in `plugins/CashTycoon/config.yml`. Copy an upgrade section and change its name, price, blocks and position to add another. The `levels` section sets how fast prices and income grow, and which blocks the levels use. Then run `/tycoon reload`. If there is a mistake, the plugin reports it and keeps the old settings.
+Prices, income, blocks, pad positions and upgrades are all in `plugins/CashTycoon/config.yml`. Copy an upgrade section and change its name, price, blocks and position to add another. The `levels` section sets how fast prices and income grow, and which blocks the levels use. Shop items and prices are in `shop.yml` in the same folder. Then run `/tycoon reload`. If there is a mistake, the plugin reports it and keeps the old settings.
 
 ## Build
 
-With JDK 25 and a [Paper 26.3](https://papermc.io/downloads/paper) jar:
+You only need this if you want to change the code. GitHub Actions builds every push, and publishes a release when the `version` in `resources/paper-plugin.yml` changes on `main`.
+
+To build it yourself, with JDK 25 and a [Paper 26.3](https://papermc.io/downloads/paper) jar:
 
 ```bash
 ./build.sh path/to/paper-26.3.jar
