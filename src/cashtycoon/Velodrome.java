@@ -17,20 +17,25 @@ final class Velodrome {
     static final double EDGE = 2 * STRAIGHT + 2 * TURN; // length of the inner edge
 
     final String id, world;
-    final int x, y, z;
+    final int x, y, z, turn; // turn is how many quarter turns clockwise it is rotated
+    final boolean bought;    // from the shop, so Builder looks after its blocks and remembers it
     boolean built; // false while the blocks are still going up
 
-    Velodrome(String id, String world, int x, int y, int z) {
-        this.id = id; this.world = world; this.x = x; this.y = y; this.z = z;
+    Velodrome(String id, String world, int x, int y, int z) { this(id, world, x, y, z, 0, false); }
+    Velodrome(String id, String world, int x, int y, int z, int turn, boolean bought) {
+        this.id = id; this.world = world; this.x = x; this.y = y; this.z = z; this.turn = turn; this.bought = bought;
     }
+    /** Half its size from west to east, and from north to south, the way it is turned. */
+    int hx() { return turn % 2 == 0 ? HX : HZ; }
+    int hz() { return turn % 2 == 0 ? HZ : HX; }
     boolean contains(String w, int bx, int by, int bz) {
-        return world.equals(w) && Math.abs(bx - x) <= HX && Math.abs(bz - z) <= HZ && by >= y && by <= y + TOP;
+        return world.equals(w) && Math.abs(bx - x) <= hx() && Math.abs(bz - z) <= hz() && by >= y && by <= y + TOP;
     }
     boolean overlaps(Velodrome o) {
-        return world.equals(o.world) && Math.abs(x - o.x) <= 2 * HX && Math.abs(z - o.z) <= 2 * HZ;
+        return world.equals(o.world) && Math.abs(x - o.x) <= hx() + o.hx() && Math.abs(z - o.z) <= hz() + o.hz();
     }
     boolean overlaps(Base b) { // bases grow to the top of the world, so height doesn't matter
-        return world.equals(b.world) && Math.abs(x - b.x) <= HX + Settings.HALF && Math.abs(z - b.z) <= HZ + Settings.HALF;
+        return world.equals(b.world) && Math.abs(x - b.x) <= hx() + Settings.HALF && Math.abs(z - b.z) <= hz() + Settings.HALF;
     }
 
     // ---- the shape of the track ----
@@ -56,6 +61,12 @@ final class Velodrome {
             return new Spot(-HALF_STRAIGHT - sin * r, h, -cos * r, -cos, sin, -sin, -cos, bank);
         }
         return new Spot(s - TURN - HALF_STRAIGHT, h, r, 1, 0, 0, 1, bank);
+    }
+    /** The same spot, the way this velodrome is turned. */
+    Spot on(double s, double d) {
+        Spot p = spot(s, d);
+        for (int i = 0; i < turn; i++) p = new Spot(-p.z, p.y, p.x, -p.tz, p.tx, -p.nz, p.nx, p.bank);
+        return p;
     }
     static double wrap(double s) { s %= EDGE; return s < 0 ? s + EDGE : s; }
     static boolean inTurn(double s) { return intoTurn(wrap(s)) > 0; }
@@ -101,6 +112,15 @@ final class Velodrome {
         double d = out(x, z), bank = bankAt(x, z), width = width(bank);
         String b = d < 0 ? infield(x, y, z, d) : d < width ? track(x, y, z, d, d * Math.tan(bank)) : outside(x, y, z, d - width, width * Math.tan(bank), gate);
         return b.equals(AIR) ? overhead(x, y, z, roof) : b;
+    }
+    /** The whole building as the shop's plans are drawn, with the front on the south side. */
+    static Canvas plan() {
+        Canvas c = new Canvas(2 * HX + 1, 2 * HZ + 1);
+        for (int y = 0; y <= TOP; y++) for (int z = -HZ; z <= HZ; z++) for (int x = -HX; x <= HX; x++) {
+            String b = blockAt(x, y, z);
+            if (!b.equals(AIR)) c.set(x + HX, y, z + HZ, b);
+        }
+        return c;
     }
     static int roofAt(int z) { return (int) Math.round(14 + (TOP - 14) * Math.cos(Math.PI / 2 * z / HZ)); }
 

@@ -59,7 +59,7 @@ Press **Escape** and click **Shop**, or type `/shop`. It spends the cash you've 
 | Weapons & Armor | Swords, axes, bows, tridents, armor and tools. No guns |
 | Blocks | Building blocks in stacks |
 | Houses | 20 houses, from a $500 tent to a $1M villa |
-| Forts & Mansions | 15 big builds, from a $5,000 watchtower to a $50M skyscraper |
+| Forts & Mansions | 16 big builds, from a $5,000 watchtower to a $50M skyscraper, including a [velodrome](#velodrome) you can ride in |
 | Vehicles | Jet ski, submarine, helicopter and airplane |
 
 **Buildings:** hold the deed and an outline shows where it will go. Green means it fits. Right-click to build, with the front facing you. It won't build over a tycoon base, a velodrome or other blocks in the way. A finished building is ordinary blocks, so other players can break it unless you protect it, for example with WorldGuard.
@@ -109,7 +109,12 @@ No water on your map? The shop also sells a Jet Ski Lake and a Submarine Tank.
 
 An indoor cycling track you can ride, modeled on the [VELO Sports Center](https://www.dignityhealthsportspark.com/about/venues/velodrome) in Carson, California. It is built at one block per meter: a 250 m wooden track, 7 m wide, banked 45 degrees in the turns.
 
-Stand where the middle should go and run `/tycoon create <name> velodrome`. It needs a clear, flat 113x89 area, 19 blocks high. Anyone can ride; it isn't part of a base and doesn't earn cash.
+It needs a clear, flat 113x89 area, 19 blocks high. There are two ways to get one:
+
+- **Buy it:** it's in the shop under Forts & Mansions, for $25M. You place, move and delete it like any other building, and the bikes come along.
+- **Create it (admins):** stand where the middle should go and run `/tycoon create <name> velodrome`. It's free, and only admins can break its blocks.
+
+Anyone can ride in either kind. A velodrome doesn't earn cash.
 
 **To ride,** walk in through the front doors and right-click a parked bike, or run `/tycoon ride` from anywhere in the same world.
 
@@ -135,7 +140,7 @@ Laps are timed from the finish line, and your best is kept until you get off. Yo
 3. Stand in an open area and run `/tycoon create base1`. A 21x21 base is built around you.
 4. Make more bases with centers at least 21 blocks apart. Keep the sky above them clear, because levels build upward.
 
-**Updating from an older version:** stop the server, replace the old jar and start it again. Progress is kept, and the new settings are added to the end of your `config.yml`.
+**Updating from an older version:** stop the server, replace the old jar and start it again. Progress is kept, and the new settings are added to the end of your `config.yml`. The velodrome is added to your `shop.yml` once; change its price or remove it there.
 
 ## Admin commands
 
@@ -150,7 +155,7 @@ These need the `tycoon.admin` permission, which operators have by default. It al
 | `/tycoon adopt [player]` | Put the older building you're looking at on a player's My Buildings list, or your own |
 | `/tycoon redraw <name>` | Rebuild a base's or velodrome's blocks, keeping progress |
 | `/tycoon reset <base>` | Wipe the owner and progress. No confirmation |
-| `/tycoon delete <name>` | Forget a base and its progress, or a velodrome. Blocks stay. No confirmation |
+| `/tycoon delete <name>` | Forget a base and its progress, or a velodrome made with `create`. Blocks stay. No confirmation |
 | `/tycoon reload` | Reload `config.yml` and `shop.yml` |
 
 ## Customize

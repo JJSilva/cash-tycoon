@@ -66,6 +66,25 @@ final class Shop implements Listener {
     }
     void use(Map<Section, List<Offer>> offers) { this.offers = offers; }
 
+    /** An older shop.yml with the velodrome added to its buildings, or null if it is there already or there is no list to add it to. */
+    static String withVelodrome(String text, long price) {
+        List<String> lines = new ArrayList<>(List.of(text.split("\n", -1)));
+        int last = -1;
+        String indent = null;
+        boolean here = false;
+        for (int i = 0; i < lines.size(); i++) {
+            String l = lines.get(i), t = l.strip();
+            if (t.isEmpty() || t.startsWith("#")) continue;
+            if (!Character.isWhitespace(l.charAt(0))) { here = t.matches("buildings:\\s*(#.*)?"); continue; }
+            if (!here) continue;
+            if (t.startsWith("velodrome:")) return null;
+            if (indent == null) indent = l.substring(0, l.indexOf(t));
+            last = i;
+        }
+        if (indent == null) return null;
+        lines.add(last + 1, indent + "velodrome: " + price + (lines.get(last).endsWith("\r") ? "\r" : ""));
+        return String.join("\n", lines);
+    }
     private static long price(Object v, String where) {
         if (!(v instanceof Integer || v instanceof Long) || ((Number) v).longValue() < 0)
             throw new IllegalArgumentException("shop.yml " + where + ": the price must be a whole number, 0 or more, but got " + v);
@@ -93,7 +112,7 @@ final class Shop implements Listener {
         Canvas c = Buildings.draw(id);
         String size = c.width + " x " + c.depth + " blocks, " + c.height() + " tall";
         return new Offer(token(Material.PAPER, p.name(), Builder.DEED, id, "Hold it to see where it goes.", "Right-click to build it.", size),
-                new ItemStack(Material.matchMaterial(p.icon())), p.name(), price, List.of(size), true);
+                new ItemStack(Material.matchMaterial(p.icon())), p.name(), price, id.equals("velodrome") ? List.of(size, "A cycling track with bikes to ride") : List.of(size), true);
     }
     private static Offer vehicle(String id, long price) {
         Vehicles.Kind k = Vehicles.Kind.of(id);

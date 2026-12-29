@@ -48,7 +48,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
             addLevelsToOldConfig();
             settings = readSettings();
             settings.warnings().forEach(getLogger()::warning);
-            if (!shopFile().exists()) saveResource("shop.yml", false);
+            if (!shopFile().exists()) saveResource("shop.yml", false); else addVelodromeToOldShop();
             useShop(getLogger()::warning);
             loadData();
             builder.load();
@@ -107,6 +107,21 @@ public final class CashTycoon extends JavaPlugin implements Listener {
             Files.writeString(f.toPath(), "\n\n" + text.substring(text.indexOf("# --- Levels ---")), StandardOpenOption.APPEND);
         }
         getLogger().info("Added the new levels section to config.yml");
+    }
+
+    /** Shops from before the velodrome get it once. After that it's up to whoever edits the file. */
+    private void addVelodromeToOldShop() throws Exception {
+        YamlConfiguration d = new YamlConfiguration(), mine = new YamlConfiguration();
+        if (dataFile().exists()) d.load(dataFile());
+        if (d.getBoolean("velodrome-in-shop")) return;
+        try (InputStream in = getResource("shop.yml")) { mine.loadFromString(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)); }
+        String text = Shop.withVelodrome(Files.readString(shopFile().toPath()), mine.getLong("buildings.velodrome"));
+        if (text == null) return;
+        new YamlConfiguration().loadFromString(text); // stops here, with the file untouched, if that would break it
+        Path tmp = new File(getDataFolder(), "shop.yml.tmp").toPath();
+        Files.writeString(tmp, text);
+        Files.move(tmp, shopFile().toPath(), StandardCopyOption.REPLACE_EXISTING);
+        getLogger().info("Added the velodrome to shop.yml");
     }
 
     private Settings readSettings() throws Exception {
@@ -183,7 +198,8 @@ public final class CashTycoon extends JavaPlugin implements Listener {
             c.set("upgrades", new ArrayList<>(b.owned));
             c.set("level", b.level); c.set("level-droppers", b.levelDroppers); c.set("overdrives", b.boosts);
         }
-        for (Velodrome v : velodromes.values()) {
+        d.set("velodrome-in-shop", true);
+        for (Velodrome v : velodromes.values()) if (!v.bought) {
             ConfigurationSection c = d.createSection("velodromes." + v.id);
             c.set("world", v.world); c.set("x", v.x); c.set("y", v.y); c.set("z", v.z); c.set("built", v.built);
         }
@@ -370,6 +386,9 @@ public final class CashTycoon extends JavaPlugin implements Listener {
     // ---- velodromes ----
 
     Velodrome velodrome(String id) { return velodromes.get(id); }
+    /** One from the shop is ready to ride, or is about to be moved or deleted. */
+    void openTrack(Velodrome v) { v.built = true; velodromes.put(v.id, v); }
+    void closeTrack(String id) { Velodrome v = velodromes.remove(id); if (v != null) bikes.remove(v); }
     boolean turnCamera() { return settings.turnCamera(); }
 
     /** A velodrome is about 200,000 blocks, so it goes up a little each tick instead of freezing the server. */
@@ -428,6 +447,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
     }
 
     private void changeVelodrome(CommandSender s, Velodrome v, String how) {
+        if (v.bought) { say(s, "A player bought " + v.id + ". Its owner can move or delete it in /shop mine.", NamedTextColor.RED); return; }
         if (how.equals("reset")) { say(s, "A velodrome has no owner or progress to reset. Use redraw to repair it.", NamedTextColor.RED); return; }
         if (how.equals("delete")) {
             velodromes.remove(v.id); bikes.remove(v); saveData();
@@ -735,7 +755,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
         boolean admin = s.hasPermission("tycoon.admin");
         Collection<String> options = List.of();
         if (a.length == 1) options = admin ? List.of("home", "help", "level", "ride", "create", "list", "reset", "redraw", "delete", "give", "adopt", "reload") : List.of("home", "help", "level", "ride");
-        else if (a.length == 2 && admin && Set.of("reset", "redraw", "delete").contains(a[0])) { options = new TreeSet<>(bases.keySet()); options.addAll(velodromes.keySet()); }
+        else if (a.length == 2 && admin && Set.of("reset", "redraw", "delete").contains(a[0])) { Set<String> names = new TreeSet<>(bases.keySet()); velodromes.values().forEach(v -> { if (!v.bought) names.add(v.id); }); options = names; }
         else if (a.length == 2 && a[0].equals("ride")) options = velodromes.keySet();
         else if (a.length == 3 && admin && a[0].equals("create")) options = List.of("velodrome", "force");
         else if (a.length == 2 && admin && Set.of("give", "adopt").contains(a[0])) options = getServer().getOnlinePlayers().stream().map(Player::getName).toList();
@@ -748,18 +768,18 @@ public final class CashTycoon extends JavaPlugin implements Listener {
     private boolean protectedAt(Location at) {
         String w = at.getWorld().getName();
         int x = at.getBlockX(), y = at.getBlockY(), z = at.getBlockZ();
-        return baseAt(w, x, y, z) != null || velodromes.values().stream().anyMatch(v -> v.contains(w, x, y, z));
+        return baseAt(w, x, y, z) != null || velodromes.values().stream().anyMatch(v -> !v.bought && v.contains(w, x, y, z));
     }
     private Base baseAt(String w, int x, int y, int z) {
         Base found = null;
         for (Base b : bases.values()) if (b.contains(w, x, y, z) && (found == null || b.y > found.y)) found = b;
         return found;
     }
-    /** Whether a box would touch any base, its own levels included, or a velodrome. */
+    /** Whether a box would touch any base, its own levels included, or an admin's velodrome. Bought ones are Builder's to check. */
     boolean touchesBase(String w, int x1, int z1, int x2, int z2, int top) {
         int h = Settings.HALF;
         for (Base b : bases.values()) if (b.world.equals(w) && top >= b.y && x1 <= b.x + h && x2 >= b.x - h && z1 <= b.z + h && z2 >= b.z - h) return true;
-        for (Velodrome v : velodromes.values()) if (v.world.equals(w) && top >= v.y && x1 <= v.x + Velodrome.HX && x2 >= v.x - Velodrome.HX && z1 <= v.z + Velodrome.HZ && z2 >= v.z - Velodrome.HZ) return true;
+        for (Velodrome v : velodromes.values()) if (!v.bought && v.world.equals(w) && top >= v.y && x1 <= v.x + v.hx() && x2 >= v.x - v.hx() && z1 <= v.z + v.hz() && z2 >= v.z - v.hz()) return true;
         return false;
     }
     /** Outside every base, inside your own, or an admin. */

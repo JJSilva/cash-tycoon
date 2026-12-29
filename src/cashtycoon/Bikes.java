@@ -57,7 +57,7 @@ final class Bikes implements Listener {
             String key = v.id + "/" + i;
             Parked p = parked.get(key);
             if (p != null && p.valid()) continue;
-            Spot spot = Velodrome.spot(PARKED_X[i], PARKED_OUT);
+            Spot spot = v.on(PARKED_X[i], PARKED_OUT);
             Location ground = at(v, w, spot, 0);
             if (p != null) { p.remove(); parked.remove(key); }
             if (!ground.isChunkLoaded()) continue;
@@ -98,7 +98,7 @@ final class Bikes implements Listener {
     // ---- riding ----
 
     Location beside(Velodrome v, World w, int number) {
-        Spot spot = Velodrome.spot(PARKED_X[number], PARKED_OUT + 1);
+        Spot spot = v.on(PARKED_X[number], PARKED_OUT + 1);
         Location l = at(v, w, spot, 0);
         l.setYaw(yaw(spot));
         return l;
@@ -109,7 +109,7 @@ final class Bikes implements Listener {
         if (w == null || !v.built || riding(p) || p.isDead() || p.getGameMode() == GameMode.SPECTATOR || p.getWorld() != w) return;
         p.leaveVehicle();
         Ride ride = new Ride(PARKED_X[number]);
-        Spot spot = Velodrome.spot(ride.s, ride.out());
+        Spot spot = v.on(ride.s, ride.out());
         Quaternionf pose = pose(spot, 0);
         Rider r = new Rider(p, v, w, spawn(seat(v, w, spot, pose), COLORS[number], pose), ride);
         r.pose = pose;
@@ -138,7 +138,7 @@ final class Bikes implements Listener {
         }
     }
     private void move(Rider r) {
-        Spot spot = Velodrome.spot(r.ride.s, r.ride.out());
+        Spot spot = r.track.on(r.ride.s, r.ride.out());
         Quaternionf pose = pose(spot, r.ride.speed);
         Location to = seat(r.track, r.world, spot, pose);
         // A Bukkit teleport would also teleport the rider and every part, with an event for each, every tick.
@@ -172,10 +172,10 @@ final class Bikes implements Listener {
     }
     /** Onto the flat apron beside the track, unless something has already taken the player elsewhere. */
     private void stepOff(Rider r) {
-        Spot here = Velodrome.spot(r.ride.s, r.ride.out());
+        Spot here = r.track.on(r.ride.s, r.ride.out());
         Location from = at(r.track, r.world, here, 0), now = r.player.getLocation();
         if (now.getWorld() != r.world || now.distanceSquared(from) > 36) return;
-        Location to = at(r.track, r.world, Velodrome.spot(r.ride.s, -1.5), 0);
+        Location to = at(r.track, r.world, r.track.on(r.ride.s, -1.5), 0);
         to.setYaw(now.getYaw());
         to.setPitch(now.getPitch());
         r.player.setFallDistance(0);

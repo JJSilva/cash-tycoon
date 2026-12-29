@@ -106,8 +106,10 @@ final class Builder implements Listener {
                 plugin.getLogger().warning("A placed building can't be moved or deleted, because custom/" + id + ".yml is missing or has a mistake.");
                 continue;
             }
-            placed.put(Integer.parseInt(k), new Placed(Integer.parseInt(k), UUID.fromString(c.getString("owner")),
-                    new Site(id, Buildings.draw(id), w, c.getInt("x"), c.getInt("y"), c.getInt("z"), c.getInt("turn")), Placed.unpack(c.getStringList("ground"))));
+            Placed b = new Placed(Integer.parseInt(k), UUID.fromString(c.getString("owner")),
+                    new Site(id, Buildings.draw(id), w, c.getInt("x"), c.getInt("y"), c.getInt("z"), c.getInt("turn")), Placed.unpack(c.getStringList("ground")));
+            placed.put(b.key, b);
+            open(b);
         }
     }
     private void save() {
@@ -218,6 +220,25 @@ final class Builder implements Listener {
         return allowed(p, b.site) ? null : "You can't build where the " + b.name() + " is.";
     }
 
+    // ---- velodromes, which also have bikes to put out ----
+
+    private static final String VELODROME = "velodrome";
+    private static String trackId(Placed b) { return VELODROME + "#" + b.key; } // names from /tycoon create can't have a #
+    private void open(Placed b) {
+        Site s = b.site;
+        if (s.id.equals(VELODROME)) plugin.openTrack(new Velodrome(trackId(b), s.world.getName(), s.x + s.wide() / 2, s.y, s.z + s.deep() / 2, s.turn, true));
+    }
+    /** Grass and flowers don't stop you building, but they would be left growing through a floor this big. */
+    private static Stream<Runnable> weed(Site s) {
+        if (!s.id.equals(VELODROME)) return Stream.empty();
+        List<Block> weeds = new ArrayList<>();
+        for (int y = 3; y >= 1; y--) for (int z = 0; z < s.plan.depth; z++) for (int x = 0; x < s.plan.width; x++) {
+            Block b = s.at(x, y, z);
+            if (!b.isEmpty()) weeds.add(b);
+        }
+        return weeds.stream().map(b -> () -> b.setType(Material.AIR, false));
+    }
+
     private static List<Canvas.Cell> bottomUp(Site s) { return s.plan.cells.keySet().stream().sorted(java.util.Comparator.comparingInt(Canvas.Cell::y)).toList(); }
     private static Map<Canvas.Cell, String> groundUnder(Site s) {
         Map<Canvas.Cell, String> out = new HashMap<>();
@@ -239,9 +260,9 @@ final class Builder implements Listener {
         save();
         StructureRotation turn = StructureRotation.values()[s.turn];
         Map<String, BlockData> parsed = new HashMap<>();
-        Iterator<Runnable> steps = bottomUp(s).stream().<Runnable>map(c -> () -> s.at(c.x(), c.y(), c.z()).setBlockData(
-                parsed.computeIfAbsent(s.plan.cells.get(c), t -> { BlockData made = Bukkit.createBlockData(t); made.rotate(turn); return made; }), false)).iterator();
-        jobs.add(new Job(b, List.of(s), p, "Your " + b.name() + " is ready!", steps, null));
+        Iterator<Runnable> steps = Stream.concat(weed(s), bottomUp(s).stream().<Runnable>map(c -> () -> s.at(c.x(), c.y(), c.z()).setBlockData(
+                parsed.computeIfAbsent(s.plan.cells.get(c), t -> { BlockData made = Bukkit.createBlockData(t); made.rotate(turn); return made; }), false))).iterator();
+        jobs.add(new Job(b, List.of(s), p, "Your " + b.name() + " is ready!" + (s.id.equals(VELODROME) ? " Right-click a bike by the track to ride." : ""), steps, null));
         CashTycoon.say(p, "Building your " + b.name() + "...", NamedTextColor.GREEN);
     }
 
@@ -263,18 +284,19 @@ final class Builder implements Listener {
             // Emptied right away, so nobody can take a copy out of a chest that is already on its way.
             if (state != null) at.setBlockData(before(b, at), false); else leaving.add(at);
         }
+        plugin.closeTrack(trackId(b));
         Iterator<Runnable> clear = leaving.reversed().stream().<Runnable>map(at -> () -> at.setBlockData(before(b, at), false)).iterator();
         jobs.add(new Job(b, List.of(from, to), p, "Your " + b.name() + " has moved!", clear, () -> {
             b.site = to;
             b.ground = groundUnder(to);
             save();
-            return load.stream().<Runnable>map(c -> () -> {
+            return Stream.concat(weed(to), load.stream().<Runnable>map(c -> () -> {
                 Block at = to.at(c.cell.x(), c.cell.y(), c.cell.z());
                 if (c.state == null) { at.setBlockData(c.data, false); return; }
                 BlockState s = c.state.copy(at.getLocation());
                 s.setBlockData(c.data);
                 s.update(true, false);
-            }).iterator();
+            })).iterator();
         }));
         CashTycoon.say(p, "Moving your " + b.name() + "...", NamedTextColor.GREEN);
     }
@@ -294,6 +316,7 @@ final class Builder implements Listener {
         }
         if (problem != null) { no(p, problem); return false; }
         placed.remove(b.key);
+        plugin.closeTrack(trackId(b));
         save();
         jobs.add(new Job(b, List.of(b.site), p, "Your " + b.name() + " is gone.", leaving.stream().<Runnable>map(at -> () -> at.setBlockData(before(b, at), false)).iterator(), null));
         return true;
@@ -331,6 +354,7 @@ final class Builder implements Listener {
         Site best = null;
         double bestScore = 0;
         for (String id : Buildings.ALL.keySet()) {
+            if (id.equals(VELODROME)) continue; // always written down, and slow to look for
             Canvas plan = Buildings.draw(id);
             List<Canvas.Cell> telling = new ArrayList<>(plan.cells.keySet().stream().filter(c -> c.y() > 0 && !COMMON.contains(familyOf(plan.cells.get(c)))).toList());
             Collections.shuffle(telling, new Random(1));
@@ -394,6 +418,7 @@ final class Builder implements Listener {
             Site s = j.placed.site;
             if (!work(j, PER_TICK)) { s.world.playSound(s.at(s.plan.width / 2, 1, s.plan.depth - 1).getLocation(), Sound.BLOCK_STONE_PLACE, 1, 0.8f); continue; }
             i.remove();
+            if (placed.get(j.placed.key) == j.placed) open(j.placed);
             if (!j.player.isOnline()) continue;
             CashTycoon.say(j.player, j.done, NamedTextColor.GOLD);
             j.player.playSound(j.player, Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.7f, 1);

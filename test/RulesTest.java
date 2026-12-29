@@ -106,6 +106,9 @@ public class RulesTest {
             double top = y - (Velodrome.blockAt(1, y, z).endsWith("[type=bottom]") ? 0.5 : 0);
             check(top - was <= 0.5, "step of " + (top - was) + " at z " + z); was = top;
         }
+        String old = Shop.withVelodrome("houses:\n  tent: 5\n\nbuildings:\n    lake: 1 # mine\n\n    castle: 2\n\n# rides\nvehicles:\n  jetski: 3\n", 9);
+        check(old != null && old.contains("    castle: 2\n    velodrome: 9\n\n# rides\n") && Shop.withVelodrome(old, 9) == null, "adding the velodrome to an old shop");
+        check(Shop.withVelodrome("houses:\n  tent: 5\n", 9) == null && Shop.withVelodrome("buildings: {}\n", 9) == null, "leaving an unusual shop alone");
         var other = new Velodrome("b", "w", 113, 64, 0); var v = new Velodrome("a", "w", 0, 64, 0);
         check(!v.overlaps(other) && v.overlaps(new Velodrome("b", "w", 112, 64, 0)), "velodrome spacing");
         check(v.overlaps(new Base("b", "w", 66, 0, 0)) && !v.overlaps(new Base("b", "w", 67, 0, 0)), "base spacing");

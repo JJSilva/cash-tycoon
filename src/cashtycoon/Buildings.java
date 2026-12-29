@@ -57,6 +57,7 @@ final class Buildings {
         big("mansion", "Mansion", "DARK_OAK_PLANKS", Buildings::mansion);
         big("rocket", "Rocket Ship", "FIREWORK_ROCKET", Buildings::rocket);
         big("castle", "Castle", "MOSSY_STONE_BRICKS", Buildings::castle);
+        big("velodrome", "Velodrome", "LIGHT_BLUE_CONCRETE", Velodrome::plan);
         big("megamansion", "Mega Mansion", "GOLD_BLOCK", Buildings::megaMansion);
         big("skyscraper", "Skyscraper", "BLUE_STAINED_GLASS", Buildings::skyscraper);
     }
