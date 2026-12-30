@@ -73,7 +73,7 @@ public class RulesTest {
         System.out.println(n + " checks passed");
     }
 
-    static void track() {
+    static void track() throws Exception {
         double lap = 0, steepest = 0, flattest = 90;
         for (double at = 0; at < Velodrome.EDGE; at += 0.05) {
             var a = Velodrome.spot(at, 0.2); var b = Velodrome.spot(at + 0.05, 0.2); var in = Velodrome.spot(at, 0);
@@ -106,9 +106,19 @@ public class RulesTest {
             double top = y - (Velodrome.blockAt(1, y, z).endsWith("[type=bottom]") ? 0.5 : 0);
             check(top - was <= 0.5, "step of " + (top - was) + " at z " + z); was = top;
         }
-        String old = Shop.withVelodrome("houses:\n  tent: 5\n\nbuildings:\n    lake: 1 # mine\n\n    castle: 2\n\n# rides\nvehicles:\n  jetski: 3\n", 9);
-        check(old != null && old.contains("    castle: 2\n    velodrome: 9\n\n# rides\n") && Shop.withVelodrome(old, 9) == null, "adding the velodrome to an old shop");
-        check(Shop.withVelodrome("houses:\n  tent: 5\n", 9) == null && Shop.withVelodrome("buildings: {}\n", 9) == null, "leaving an unusual shop alone");
+        String old = Shop.with("houses:\n  tent: 5\n\nbuildings:\n    lake: 1 # mine\n\n    castle: 2\n\n# rides\nvehicles:\n  jetski: 3\n", "buildings", "velodrome", 9);
+        check(old != null && old.contains("    castle: 2\n    velodrome: 9\n\n# rides\n") && Shop.with(old, "buildings", "velodrome", 9) == null, "adding the velodrome to an old shop");
+        check(Shop.with(old, "vehicles", "car", 7).endsWith("  jetski: 3\n  car: 7\n"), "adding a car to an old shop");
+        String prices = java.nio.file.Files.readString(java.nio.file.Path.of("resources/shop.yml"));
+        for (Vehicles.Kind k : Vehicles.Kind.values()) {
+            check(prices.contains("\n  " + k.name().toLowerCase(java.util.Locale.ROOT) + ": "), k + " has a price");
+            if (k.wheels == null) continue;
+            for (Vehicles.Part p : k.parts) {
+                check(org.bukkit.Material.getMaterial(p.block()) != null, k + " is made of real blocks");
+                check(p.spin() == null || p.y() == k.wheels.wheel(), k + " stands on its wheels");
+            }
+        }
+        check(Shop.with("houses:\n  tent: 5\n", "buildings", "velodrome", 9) == null && Shop.with("buildings: {}\n", "buildings", "velodrome", 9) == null, "leaving an unusual shop alone");
         var other = new Velodrome("b", "w", 113, 64, 0); var v = new Velodrome("a", "w", 0, 64, 0);
         check(!v.overlaps(other) && v.overlaps(new Velodrome("b", "w", 112, 64, 0)), "velodrome spacing");
         check(v.overlaps(new Base("b", "w", 66, 0, 0)) && !v.overlaps(new Base("b", "w", 67, 0, 0)), "base spacing");

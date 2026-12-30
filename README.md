@@ -60,7 +60,7 @@ Press **Escape** and click **Shop**, or type `/shop`. It spends the cash you've 
 | Blocks | Building blocks in stacks |
 | Houses | 20 houses, from a $500 tent to a $1M villa |
 | Forts & Mansions | 16 big builds, from a $5,000 watchtower to a $50M skyscraper, including a [velodrome](#velodrome) you can ride in |
-| Vehicles | Jet ski, submarine, helicopter and airplane |
+| Vehicles | Motorcycle, car, sports car, monster truck, jet ski, submarine, helicopter and airplane |
 
 **Buildings:** hold the deed and an outline shows where it will go. Green means it fits. Right-click to build, with the front facing you. It won't build over a tycoon base, a velodrome or other blocks in the way. A finished building is ordinary blocks, so other players can break it unless you protect it, for example with WorldGuard.
 
@@ -90,10 +90,16 @@ A file with a mistake is skipped, and the reason is shown when you reload. Befor
 
 | Vehicle | How to drive it |
 |---|---|
+| Motorcycle | Forward and back, steer by looking. Quick, and turns the tightest |
+| Car | Forward and back, steer by looking |
+| Sports car | Drives like the car, but nearly twice as fast |
+| Monster truck | Drives like the car, and climbs ledges 2 blocks high |
 | Jet ski | Forward and back, steer by looking. Water only |
 | Submarine | Goes where you look, jump to rise. Deep water only |
 | Helicopter | Jump to rise, look where you want to go and hold forward |
 | Airplane | Hold forward to speed up, then look up to take off |
+
+Everything with wheels drives up 1-block steps, so hills are fine. They don't float.
 
 No water on your map? The shop also sells a Jet Ski Lake and a Submarine Tank.
 
@@ -140,7 +146,7 @@ Laps are timed from the finish line, and your best is kept until you get off. Yo
 3. Stand in an open area and run `/tycoon create base1`. A 21x21 base is built around you.
 4. Make more bases with centers at least 21 blocks apart. Keep the sky above them clear, because levels build upward.
 
-**Updating from an older version:** stop the server, replace the old jar and start it again. Progress is kept, and the new settings are added to the end of your `config.yml`. The velodrome is added to your `shop.yml` once; change its price or remove it there.
+**Updating from an older version:** stop the server, replace the old jar and start it again. Progress is kept, and the new settings are added to the end of your `config.yml`. The velodrome and the four road vehicles are added to your `shop.yml` once; change their prices or remove them there.
 
 ## Admin commands
 

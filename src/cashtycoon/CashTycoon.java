@@ -48,7 +48,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
             addLevelsToOldConfig();
             settings = readSettings();
             settings.warnings().forEach(getLogger()::warning);
-            if (!shopFile().exists()) saveResource("shop.yml", false); else addVelodromeToOldShop();
+            if (!shopFile().exists()) saveResource("shop.yml", false); else addNewThingsToOldShop();
             useShop(getLogger()::warning);
             loadData();
             builder.load();
@@ -109,20 +109,26 @@ public final class CashTycoon extends JavaPlugin implements Listener {
         getLogger().info("Added the new levels section to config.yml");
     }
 
-    /** Shops from before the velodrome get it once. After that it's up to whoever edits the file. */
-    private void addVelodromeToOldShop() throws Exception {
-        YamlConfiguration d = new YamlConfiguration(), mine = new YamlConfiguration();
+    /** Older shops get each new thing once. After that it's up to whoever edits the file. */
+    private void addNewThingsToOldShop() throws Exception {
+        YamlConfiguration d = new YamlConfiguration(), ours = new YamlConfiguration();
         if (dataFile().exists()) d.load(dataFile());
-        if (d.getBoolean("velodrome-in-shop")) return;
-        try (InputStream in = getResource("shop.yml")) { mine.loadFromString(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)); }
-        String text = Shop.withVelodrome(Files.readString(shopFile().toPath()), mine.getLong("buildings.velodrome"));
-        if (text == null) return;
+        try (InputStream in = getResource("shop.yml")) { ours.loadFromString(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)); }
+        String text = Files.readString(shopFile().toPath());
+        List<String> added = new ArrayList<>();
+        for (String thing : NEW_IN_SHOP) {
+            String[] at = thing.split("\\.");
+            String more = d.getStringList("added-to-shop").contains(thing) || at[1].equals("velodrome") && d.getBoolean("velodrome-in-shop") ? null : Shop.with(text, at[0], at[1], ours.getLong(thing));
+            if (more != null) { text = more; added.add(at[1]); }
+        }
+        if (added.isEmpty()) return;
         new YamlConfiguration().loadFromString(text); // stops here, with the file untouched, if that would break it
         Path tmp = new File(getDataFolder(), "shop.yml.tmp").toPath();
         Files.writeString(tmp, text);
         Files.move(tmp, shopFile().toPath(), StandardCopyOption.REPLACE_EXISTING);
-        getLogger().info("Added the velodrome to shop.yml");
+        getLogger().info("Added to shop.yml: " + String.join(", ", added));
     }
+    private static final List<String> NEW_IN_SHOP = List.of("buildings.velodrome", "vehicles.motorcycle", "vehicles.car", "vehicles.monstertruck", "vehicles.sportscar");
 
     private Settings readSettings() throws Exception {
         YamlConfiguration c = new YamlConfiguration();
@@ -198,7 +204,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
             c.set("upgrades", new ArrayList<>(b.owned));
             c.set("level", b.level); c.set("level-droppers", b.levelDroppers); c.set("overdrives", b.boosts);
         }
-        d.set("velodrome-in-shop", true);
+        d.set("added-to-shop", NEW_IN_SHOP);
         for (Velodrome v : velodromes.values()) if (!v.bought) {
             ConfigurationSection c = d.createSection("velodromes." + v.id);
             c.set("world", v.world); c.set("x", v.x); c.set("y", v.y); c.set("z", v.z); c.set("built", v.built);

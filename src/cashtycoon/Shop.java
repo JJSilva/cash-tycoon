@@ -66,8 +66,8 @@ final class Shop implements Listener {
     }
     void use(Map<Section, List<Offer>> offers) { this.offers = offers; }
 
-    /** An older shop.yml with the velodrome added to its buildings, or null if it is there already or there is no list to add it to. */
-    static String withVelodrome(String text, long price) {
+    /** An older shop.yml with something new added to the end of a section, or null if it is there already or there is no list to add it to. */
+    static String with(String text, String section, String id, long price) {
         List<String> lines = new ArrayList<>(List.of(text.split("\n", -1)));
         int last = -1;
         String indent = null;
@@ -75,14 +75,14 @@ final class Shop implements Listener {
         for (int i = 0; i < lines.size(); i++) {
             String l = lines.get(i), t = l.strip();
             if (t.isEmpty() || t.startsWith("#")) continue;
-            if (!Character.isWhitespace(l.charAt(0))) { here = t.matches("buildings:\\s*(#.*)?"); continue; }
+            if (!Character.isWhitespace(l.charAt(0))) { here = t.matches(section + ":\\s*(#.*)?"); continue; }
             if (!here) continue;
-            if (t.startsWith("velodrome:")) return null;
+            if (t.startsWith(id + ":")) return null;
             if (indent == null) indent = l.substring(0, l.indexOf(t));
             last = i;
         }
         if (indent == null) return null;
-        lines.add(last + 1, indent + "velodrome: " + price + (lines.get(last).endsWith("\r") ? "\r" : ""));
+        lines.add(last + 1, indent + id + ": " + price + (lines.get(last).endsWith("\r") ? "\r" : ""));
         return String.join("\n", lines);
     }
     private static long price(Object v, String where) {

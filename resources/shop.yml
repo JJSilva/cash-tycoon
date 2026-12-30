@@ -140,7 +140,11 @@ buildings:
   skyscraper: 50000000
 
 vehicles:
+  motorcycle: 25000
   jetski: 50000
+  car: 100000
   submarine: 500000
+  monstertruck: 750000
+  sportscar: 1500000
   helicopter: 2000000
   airplane: 5000000
