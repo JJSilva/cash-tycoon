@@ -631,7 +631,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
     private void command(CommandSender s, String[] a) {
         String sub = a.length == 0 ? "help" : a[0].toLowerCase(Locale.ROOT);
         boolean admin = s.hasPermission("tycoon.admin");
-        if (Set.of("create", "reset", "redraw", "delete", "list", "give", "reload", "adopt").contains(sub) && !admin) {
+        if (Set.of("create", "reset", "redraw", "delete", "list", "give", "deed", "reload", "adopt").contains(sub) && !admin) {
             say(s, "That command is for admins.", NamedTextColor.RED);
             return;
         }
@@ -688,6 +688,18 @@ public final class CashTycoon extends JavaPlugin implements Listener {
                 }
                 say(s, a[1] + " doesn't own a base.", NamedTextColor.RED);
             }
+            case "deed" -> {
+                String id = a.length < 2 ? "" : a[1].toLowerCase(Locale.ROOT);
+                if (!Buildings.ALL.containsKey(id)) { say(s, "Use /tycoon deed <building> [player]. Buildings: " + String.join(", ", Buildings.ALL.keySet()), NamedTextColor.RED); return; }
+                Player to = a.length > 2 ? getServer().getPlayerExact(a[2]) : s instanceof Player p ? p : null;
+                String name = Buildings.ALL.get(id).name();
+                if (to == null) say(s, a.length > 2 ? a[2] + " needs to be online." : "From the console: /tycoon deed <building> <player>", NamedTextColor.RED);
+                else if (!to.getInventory().addItem(Shop.deed(id)).isEmpty()) say(s, (to == s ? "Your" : to.getName() + "'s") + " inventory is full.", NamedTextColor.RED);
+                else {
+                    say(to, "You got the deed to the " + name + ". Hold it and right-click to build it.", NamedTextColor.GREEN);
+                    if (to != s) say(s, "Gave " + to.getName() + " the deed to the " + name + ".", NamedTextColor.GREEN);
+                }
+            }
             case "reset", "redraw", "delete" -> {
                 Velodrome v = a.length < 2 ? null : velodromes.get(a[1].toLowerCase(Locale.ROOT));
                 if (v != null) { changeVelodrome(s, v, sub); return; }
@@ -711,7 +723,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
                 say(s, "/tycoon home - go to your base", NamedTextColor.YELLOW);
                 say(s, "/tycoon level <number> - go to one of your levels", NamedTextColor.YELLOW);
                 say(s, "/tycoon ride - ride a bike at the velodrome", NamedTextColor.YELLOW);
-                if (admin) say(s, "Admin: create <name>, create <name> velodrome, list, reset <base>, redraw <base>, delete <base>, give <player> <amount>, adopt [player], reload", NamedTextColor.YELLOW);
+                if (admin) say(s, "Admin: create <name>, create <name> velodrome, list, reset <base>, redraw <base>, delete <base>, give <player> <amount>, deed <building> [player], adopt [player], reload", NamedTextColor.YELLOW);
             }
         }
     }
@@ -760,10 +772,12 @@ public final class CashTycoon extends JavaPlugin implements Listener {
         if (a.length == 0) a = new String[] {""};
         boolean admin = s.hasPermission("tycoon.admin");
         Collection<String> options = List.of();
-        if (a.length == 1) options = admin ? List.of("home", "help", "level", "ride", "create", "list", "reset", "redraw", "delete", "give", "adopt", "reload") : List.of("home", "help", "level", "ride");
+        if (a.length == 1) options = admin ? List.of("home", "help", "level", "ride", "create", "list", "reset", "redraw", "delete", "give", "deed", "adopt", "reload") : List.of("home", "help", "level", "ride");
         else if (a.length == 2 && admin && Set.of("reset", "redraw", "delete").contains(a[0])) { Set<String> names = new TreeSet<>(bases.keySet()); velodromes.values().forEach(v -> { if (!v.bought) names.add(v.id); }); options = names; }
         else if (a.length == 2 && a[0].equals("ride")) options = velodromes.keySet();
         else if (a.length == 3 && admin && a[0].equals("create")) options = List.of("velodrome", "force");
+        else if (a.length == 2 && admin && a[0].equals("deed")) options = Buildings.ALL.keySet();
+        else if (a.length == 3 && admin && a[0].equals("deed")) options = getServer().getOnlinePlayers().stream().map(Player::getName).toList();
         else if (a.length == 2 && admin && Set.of("give", "adopt").contains(a[0])) options = getServer().getOnlinePlayers().stream().map(Player::getName).toList();
         String typed = a[a.length - 1].toLowerCase(Locale.ROOT);
         return options.stream().filter(o -> o.toLowerCase(Locale.ROOT).startsWith(typed)).toList();

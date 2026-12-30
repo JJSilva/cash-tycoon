@@ -168,6 +168,7 @@ These need the `tycoon.admin` permission, which operators have by default. It al
 | `/tycoon create <name> velodrome` | Build a velodrome around you. `force` works here too |
 | `/tycoon list` | List bases, owners and velodromes |
 | `/tycoon give <player> <amount>` | Give cash to a base owner |
+| `/tycoon deed <building> [player]` | Give yourself or a player the deed to any building for free, such as `emeraldmansion`. The names are the ones in `shop.yml` |
 | `/tycoon adopt [player]` | Put the older building you're looking at on a player's My Buildings list, or your own |
 | `/tycoon redraw <name>` | Rebuild a base's or velodrome's blocks, keeping progress |
 | `/tycoon reset <base>` | Wipe the owner and progress. No confirmation |

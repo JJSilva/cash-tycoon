@@ -110,13 +110,18 @@ final class Shop implements Listener {
         Buildings.Plan p = Buildings.ALL.get(id);
         if (p == null) throw new IllegalArgumentException("shop.yml " + key + ": there is no building called " + id);
         Canvas c = Buildings.draw(id);
-        String size = c.width + " x " + c.depth + " blocks, " + c.height() + " tall";
-        return new Offer(token(Material.PAPER, p.name(), Builder.DEED, id, "Hold it to see where it goes.", "Right-click to build it.", size),
+        String size = size(c);
+        return new Offer(deed(id),
                 new ItemStack(Material.matchMaterial(p.icon())), p.name(), price, switch (id) {
             case "velodrome" -> List.of(size, "A cycling track with bikes to ride");
             case "emeraldmansion" -> List.of(size, "Made of exactly 1,000,000 blocks", "29 lit beacons on top");
             default -> List.of(size);
         }, true);
+    }
+    private static String size(Canvas c) { return c.width + " x " + c.depth + " blocks, " + c.height() + " tall"; }
+    /** The paper that builds something when you right-click. */
+    static ItemStack deed(String id) {
+        return token(Material.PAPER, Buildings.ALL.get(id).name(), Builder.DEED, id, "Hold it to see where it goes.", "Right-click to build it.", size(Buildings.draw(id)));
     }
     private static Offer vehicle(String id, long price) {
         Vehicles.Kind k = Vehicles.Kind.of(id);
