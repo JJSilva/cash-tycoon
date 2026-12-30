@@ -3,11 +3,10 @@ import cashtycoon.Canvas.Cell;
 import java.util.*;
 /** Walks into every building from the front and checks that the furniture and ladders can be reached. */
 public class WalkTest {
-    static boolean open(String b) {
-        return b == null || b.matches(".*(_door\\[|_gate|carpet|ladder|water|coral\\[|pickle|torch|poppy|dandelion|orchid|allium|daisy|tulip|wheat|carrots|dead_bush|button|_mushroom$|cobweb).*");
-    }
-    static boolean tall(String b) { return b != null && b.matches(".*(_fence|_wall)(\\[.*)?") && !b.contains("gate"); }
-    static boolean floats(String b) { return b != null && (b.contains("ladder") || b.contains("water") && !b.contains("logged")); }
+    private static final Map<String, Boolean> OPEN = new HashMap<>(), TALL = new HashMap<>(), FLOATS = new HashMap<>(); // a million blocks, but few kinds
+    static boolean open(String b) { return b == null || OPEN.computeIfAbsent(b, k -> k.matches(".*(_door\\[|_gate|carpet|ladder|water$|water\\[|coral\\[|pickle|torch|poppy|dandelion|orchid|allium|daisy|tulip|wheat|carrots|dead_bush|button|_mushroom$|cobweb|bluet|fern|lily_of).*")); }
+    static boolean tall(String b) { return b != null && TALL.computeIfAbsent(b, k -> k.matches(".*(_fence|_wall)(\\[.*)?") && !k.contains("gate")); }
+    static boolean floats(String b) { return b != null && FLOATS.computeIfAbsent(b, k -> k.contains("ladder") || k.contains("water") && !k.contains("logged") && !k.contains("cauldron")); }
     static Set<Cell> walk(Canvas c) {
         int h = c.height() + 3;
         Set<Cell> seen = new HashSet<>(); Deque<Cell> todo = new ArrayDeque<>();
@@ -40,6 +39,20 @@ public class WalkTest {
             try { Custom.canvas(4, 3, List.of(wrong)); } catch (RuntimeException e) { continue; }
             throw new AssertionError("a custom building with a mistake was accepted: " + wrong);
         }
+        Canvas pyramid = Buildings.draw("emeraldmansion");
+        if (pyramid.cells.size() != EmeraldMansion.BLOCKS) throw new AssertionError("the pyramid has " + pyramid.cells.size() + " blocks");
+        Set<Cell> climbed = walk(pyramid);
+        int beacons = 0, middle = pyramid.width / 2;
+        for (int s = 0; s <= EmeraldMansion.STORIES; s++) for (int side : new int[] {-1, 1}) { // up to the roof, and out on every terrace
+            int out = EmeraldMansion.HALF - EmeraldMansion.SETBACK * s + (s == EmeraldMansion.STORIES ? 4 : 3);
+            if (!climbed.contains(new Cell(middle + side * out, 1 + s * EmeraldMansion.STORY, middle)) && s > 0) throw new AssertionError("can't get out on story " + s);
+        }
+        for (Map.Entry<Cell, String> e : pyramid.cells.entrySet()) if (e.getValue().equals("beacon")) {
+            Cell k = e.getKey(); beacons++;
+            for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) if (!"emerald_block".equals(pyramid.get(k.x() + x, k.y() - 1, k.z() + z))) throw new AssertionError("a beacon has no power at " + k);
+            for (int y = k.y() + 1; y <= pyramid.height(); y++) if (pyramid.get(k.x(), y, k.z()) != null && !pyramid.get(k.x(), y, k.z()).endsWith("glass")) throw new AssertionError("a beacon is covered at " + k);
+        }
+        if (beacons != 29) throw new AssertionError(beacons + " beacons");
         int bad = 0, n = 0;
         for (Buildings.Plan p : Buildings.ALL.values()) {
             Canvas c = Buildings.draw(p.id()); Set<Cell> seen = walk(c); List<String> missed = new ArrayList<>();

@@ -112,7 +112,11 @@ final class Shop implements Listener {
         Canvas c = Buildings.draw(id);
         String size = c.width + " x " + c.depth + " blocks, " + c.height() + " tall";
         return new Offer(token(Material.PAPER, p.name(), Builder.DEED, id, "Hold it to see where it goes.", "Right-click to build it.", size),
-                new ItemStack(Material.matchMaterial(p.icon())), p.name(), price, id.equals("velodrome") ? List.of(size, "A cycling track with bikes to ride") : List.of(size), true);
+                new ItemStack(Material.matchMaterial(p.icon())), p.name(), price, switch (id) {
+            case "velodrome" -> List.of(size, "A cycling track with bikes to ride");
+            case "emeraldmansion" -> List.of(size, "Made of exactly 1,000,000 blocks", "29 lit beacons on top");
+            default -> List.of(size);
+        }, true);
     }
     private static Offer vehicle(String id, long price) {
         Vehicles.Kind k = Vehicles.Kind.of(id);

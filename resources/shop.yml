@@ -138,6 +138,7 @@ buildings:
   velodrome: 25000000
   megamansion: 30000000
   skyscraper: 50000000
+  emeraldmansion: 100000000
 
 vehicles:
   motorcycle: 25000

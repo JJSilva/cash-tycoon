@@ -9,16 +9,16 @@ import java.util.*;
 final class Canvas {
     record Cell(int x, int y, int z) {}
 
-    final Map<Cell, String> cells = new LinkedHashMap<>();
     final int width, depth;
+    final Cells cells;
     private int height, bottom;
 
-    Canvas(int width, int depth) { this.width = width; this.depth = depth; }
+    Canvas(int width, int depth) { this.width = width; this.depth = depth; cells = new Cells(width, depth); }
 
     /** Known once the drawing is finished. */
     int height() { return height; }
     int bottom() { return bottom; }
-    String get(int x, int y, int z) { return cells.get(new Cell(x, y, z)); }
+    String get(int x, int y, int z) { return cells.at(x, y, z); }
 
     void set(int x, int y, int z, String block) {
         if (x < 0 || z < 0 || x >= width || z >= depth) throw new IllegalArgumentException(block + " at " + x + "," + y + "," + z + " is outside the plan");
@@ -118,10 +118,11 @@ final class Canvas {
 
     /** Joins fences, panes and bars to their neighbours, which the game only does for blocks placed by hand. */
     Canvas finish() {
+        Map<String, Boolean> joining = new HashMap<>();
         for (Cell c : cells.keySet()) { height = Math.max(height, c.y); bottom = Math.min(bottom, c.y); }
         for (Map.Entry<Cell, String> e : cells.entrySet()) {
             String b = e.getValue();
-            if (!joins(b) || b.contains("[")) continue;
+            if (!joining.computeIfAbsent(b, k -> joins(k) && !k.contains("["))) continue;
             Cell c = e.getKey();
             e.setValue(b + "[north=" + touches(b, c.x, c.y, c.z - 1) + ",south=" + touches(b, c.x, c.y, c.z + 1)
                     + ",west=" + touches(b, c.x - 1, c.y, c.z) + ",east=" + touches(b, c.x + 1, c.y, c.z) + "]");

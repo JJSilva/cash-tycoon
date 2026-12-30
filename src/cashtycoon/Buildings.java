@@ -60,6 +60,7 @@ final class Buildings {
         big("velodrome", "Velodrome", "LIGHT_BLUE_CONCRETE", Velodrome::plan);
         big("megamansion", "Mega Mansion", "GOLD_BLOCK", Buildings::megaMansion);
         big("skyscraper", "Skyscraper", "BLUE_STAINED_GLASS", Buildings::skyscraper);
+        big("emeraldmansion", "Emerald Pyramid Mansion", "EMERALD_BLOCK", EmeraldMansion::plan);
     }
 
     // ---- shared pieces ----

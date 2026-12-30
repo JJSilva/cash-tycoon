@@ -59,7 +59,7 @@ Press **Escape** and click **Shop**, or type `/shop`. It spends the cash you've 
 | Weapons & Armor | Swords, axes, bows, tridents, armor and tools. No guns |
 | Blocks | Building blocks in stacks |
 | Houses | 20 houses, from a $500 tent to a $1M villa |
-| Forts & Mansions | 16 big builds, from a $5,000 watchtower to a $50M skyscraper, including a [velodrome](#velodrome) you can ride in |
+| Forts & Mansions | 17 big builds, from a $5,000 watchtower to a $100M [emerald pyramid](#emerald-pyramid-mansion), including a [velodrome](#velodrome) you can ride in |
 | Vehicles | Motorcycle, car, sports car, monster truck, jet ski, submarine, helicopter and airplane |
 
 **Buildings:** hold the deed and an outline shows where it will go. Green means it fits. Right-click to build, with the front facing you. It won't build over a tycoon base, a velodrome or other blocks in the way. A finished building is ordinary blocks, so other players can break it unless you protect it, for example with WorldGuard.
@@ -109,6 +109,16 @@ No water on your map? The shop also sells a Jet Ski Lake and a Submarine Tank.
 
 **Bedrock and PlayStation players** (through Geyser) should type `/shop`, because the pause menu button is for Java Edition. Geyser doesn't show the vehicle models, so they'll see a minecart with a colored block in it. This comes from reading Geyser's code and hasn't been tried on a console.
 
+## Emerald Pyramid Mansion
+
+![The pyramid from the front corner](docs/pyramid.png)
+
+A stepped pyramid made of exactly 1,000,000 blocks, about half of them emerald. Inside are 14 stories of furnished rooms, from bedrooms and libraries to treasure rooms, around a staircase that goes all the way up. Every story opens onto a terrace, and the roof has 29 lit beacons.
+
+It's in the shop under Forts & Mansions, for $100M. It needs a clear, flat 193x207 area and 162 blocks of height. The plugin builds a little every tick so the server keeps running, and shows how far along it is. Moving and deleting work the same way.
+
+*The picture is a 3D render of the design, not an in-game screenshot.*
+
 ## Velodrome
 
 ![The velodrome with its roof and front wall cut away](docs/velo-cutaway.jpg)
@@ -146,7 +156,7 @@ Laps are timed from the finish line, and your best is kept until you get off. Yo
 3. Stand in an open area and run `/tycoon create base1`. A 21x21 base is built around you.
 4. Make more bases with centers at least 21 blocks apart. Keep the sky above them clear, because levels build upward.
 
-**Updating from an older version:** stop the server, replace the old jar and start it again. Progress is kept, and the new settings are added to the end of your `config.yml`. The velodrome and the four road vehicles are added to your `shop.yml` once; change their prices or remove them there.
+**Updating from an older version:** stop the server, replace the old jar and start it again. Progress is kept, and the new settings are added to the end of your `config.yml`. The velodrome, the four road vehicles and the emerald pyramid are added to your `shop.yml` once; change their prices or remove them there.
 
 ## Admin commands
 

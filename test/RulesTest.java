@@ -119,6 +119,17 @@ public class RulesTest {
             }
         }
         check(Shop.with("houses:\n  tent: 5\n", "buildings", "velodrome", 9) == null && Shop.with("buildings: {}\n", "buildings", "velodrome", 9) == null, "leaving an unusual shop alone");
+        Cells few = new Cells(3, 2); Canvas.Cell low = new Canvas.Cell(2, -1, 1), high = new Canvas.Cell(0, 5, 0);
+        few.put(high, "stone"); few.put(low, "dirt"); few.put(low, "sand");
+        check(few.size() == 2 && few.get(low).equals("sand") && few.at(3, -1, 1) == null && few.at(0, 9, 0) == null && List.copyOf(few.keySet()).equals(List.of(low, high)), "blocks are kept bottom first");
+        for (var e : few.entrySet()) e.setValue(e.getValue() + "!");
+        check(few.get(high).equals("stone!") && few.remove(high).equals("stone!") && few.remove(high) == null && few.size() == 1, "changing and removing blocks");
+        Canvas shape = new Canvas(5, 3);
+        for (int turn = 0; turn < 4; turn++) for (int i = 0; i < 15; i++) {
+            var at = new Canvas.Cell(i % 5, 2, i / 5); var site = new Builder.Site("x", shape, null, 40, 60, -30, turn);
+            var spot = site.spot(at.x(), at.y(), at.z());
+            check(site.cell(spot.x(), spot.y(), spot.z()).equals(at), "finding a block of the plan again, turned " + turn);
+        }
         var other = new Velodrome("b", "w", 113, 64, 0); var v = new Velodrome("a", "w", 0, 64, 0);
         check(!v.overlaps(other) && v.overlaps(new Velodrome("b", "w", 112, 64, 0)), "velodrome spacing");
         check(v.overlaps(new Base("b", "w", 66, 0, 0)) && !v.overlaps(new Base("b", "w", 67, 0, 0)), "base spacing");

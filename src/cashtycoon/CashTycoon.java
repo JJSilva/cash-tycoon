@@ -128,7 +128,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
         Files.move(tmp, shopFile().toPath(), StandardCopyOption.REPLACE_EXISTING);
         getLogger().info("Added to shop.yml: " + String.join(", ", added));
     }
-    private static final List<String> NEW_IN_SHOP = List.of("buildings.velodrome", "vehicles.motorcycle", "vehicles.car", "vehicles.monstertruck", "vehicles.sportscar");
+    private static final List<String> NEW_IN_SHOP = List.of("buildings.velodrome", "vehicles.motorcycle", "vehicles.car", "vehicles.monstertruck", "vehicles.sportscar", "buildings.emeraldmansion");
 
     private Settings readSettings() throws Exception {
         YamlConfiguration c = new YamlConfiguration();
