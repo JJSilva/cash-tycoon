@@ -35,6 +35,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
     final Builder builder = new Builder(this);
     private final Vehicles vehicles = new Vehicles(this);
     final OceanMine oceanMine = new OceanMine(this);
+    final BaronsTable barons = new BaronsTable(this);
 
     private void useShop(java.util.function.Consumer<String> problem) throws Exception {
         File folder = new File(getDataFolder(), "custom");
@@ -59,8 +60,12 @@ public final class CashTycoon extends JavaPlugin implements Listener {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        for (Listener l : List.of(this, shop, mine, builder, vehicles, bikes, oceanMine)) getServer().getPluginManager().registerEvents(l, this);
+        for (Listener l : List.of(this, shop, mine, builder, vehicles, bikes, oceanMine, barons)) getServer().getPluginManager().registerEvents(l, this);
         oceanMine.start();
+        barons.start();
+        registerCommand("board", "Play Block Barons, a board game out at sea", new BasicCommand() {
+            @Override public void execute(CommandSourceStack from, String[] a) { if (from.getSender() instanceof Player p) barons.visit(p); }
+        });
         registerCommand("tycoon", "Cash Tycoon commands", new BasicCommand() {
             @Override public void execute(CommandSourceStack from, String[] a) { command(from.getSender(), a); }
             @Override public Collection<String> suggest(CommandSourceStack from, String[] a) { return complete(from.getSender(), a); }
@@ -75,7 +80,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
                 return a.length > 1 ? List.of() : java.util.stream.Stream.concat(java.util.stream.Stream.of("mine"), Arrays.stream(Shop.Section.values()).map(x -> x.name().toLowerCase(Locale.ROOT))).filter(x -> x.startsWith(typed)).toList();
             }
         });
-        getServer().getScheduler().runTaskTimer(this, () -> { builder.tick(); vehicles.tick(); }, 1, 1);
+        getServer().getScheduler().runTaskTimer(this, () -> { builder.tick(); vehicles.tick(); barons.tick(); }, 1, 1);
         // Repaint pads once worlds are up, so bases from older versions get the new ones.
         getServer().getScheduler().runTask(this, () -> bases.values().forEach(b -> {
             World w = getServer().getWorld(b.world);
@@ -90,6 +95,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
 
     @Override public void onDisable() {
         bikes.removeAll();
+        barons.removeAll();
         builder.finishAll();
         signs.values().forEach(Entity::remove);
         signs.clear();
@@ -188,6 +194,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
             velodromes.put(id, v);
         }
         oceanMine.load(d.getConfigurationSection("ocean-mines"));
+        barons.load(d.getConfigurationSection("block-barons"));
         ConfigurationSection all = d.getConfigurationSection("bases");
         if (all == null) return;
         for (String id : all.getKeys(false)) {
@@ -219,6 +226,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
         }
         d.set("added-to-shop", NEW_IN_SHOP);
         oceanMine.save(d.createSection("ocean-mines"));
+        barons.save(d.createSection("block-barons"));
         for (Velodrome v : velodromes.values()) if (!v.bought) {
             ConfigurationSection c = d.createSection("velodromes." + v.id);
             c.set("world", v.world); c.set("x", v.x); c.set("y", v.y); c.set("z", v.z); c.set("built", v.built);
@@ -740,6 +748,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
                 say(s, "/tycoon level <number> - go to one of your levels", NamedTextColor.YELLOW);
                 say(s, "/tycoon ride - ride a bike at the velodrome", NamedTextColor.YELLOW);
                 say(s, "/tycoon ocean - go back to your ocean mine", NamedTextColor.YELLOW);
+                say(s, "/board - play Block Barons, a board game out at sea", NamedTextColor.YELLOW);
                 if (admin) say(s, "Admin: create <name>, create <name> velodrome, list, reset <base>, redraw <base>, delete <base>, give <player> <amount>, deed <building> [player], adopt [player], reload", NamedTextColor.YELLOW);
             }
         }
@@ -748,11 +757,12 @@ public final class CashTycoon extends JavaPlugin implements Listener {
     void goHome(Player p) {
         Base b = baseOf(p.getUniqueId());
         World w = b == null ? null : getServer().getWorld(b.world);
-        if (w == null) { say(p, "You don't have a base yet.", NamedTextColor.RED); return; }
+        boolean lost = w == null && OceanMine.in(p.getWorld()); // without a base there still has to be a way off the board
+        if (w == null && !lost) { say(p, "You don't have a base yet.", NamedTextColor.RED); return; }
         p.leaveVehicle();
         p.eject();
         p.setFallDistance(0);
-        p.teleportAsync(at(b, w, settings.claim()).add(0.5, 1, 0.5));
+        p.teleportAsync(lost ? getServer().getWorlds().getFirst().getSpawnLocation().add(0.5, 0, 0.5) : at(b, w, settings.claim()).add(0.5, 1, 0.5));
     }
 
     private void create(CommandSender s, String[] a) {

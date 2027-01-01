@@ -33,6 +33,7 @@ They all loaded together, but playing from Bedrock Edition hasn't been tested.
 - `/tycoon level <number>`: go to one of your levels
 - `/tycoon ride`: ride a bike at the [velodrome](#velodrome)
 - `/tycoon ocean`: go back to your [ocean mine](#ocean-ore-mine)
+- `/board`: play [Block Barons](#block-barons), a board game out at sea
 
 Bases earn only while their owner is online. Progress is saved.
 
@@ -132,6 +133,26 @@ A whole mine pays $96M. The blocks don't drop items, because they pay cash inste
 - The ocean is a separate world called `cashtycoon_ocean`, made the first time someone buys a trip. Your own map isn't touched. Nothing can be built there.
 
 Change the payouts, the amounts or the kinds of ore under `ocean-mine` in `config.yml`, and the price in `shop.yml`.
+
+## Block Barons
+
+![The Block Barons board partway through a game](docs/block-barons.png)
+
+A property-trading board game for 2 to 6 players, on a giant board in the middle of the ocean. Computer players can fill any seat, so you can play alone. It's free, and its money is separate from your tycoon cash.
+
+Go there with `/board`, or **Play Block Barons** in the pause menu's Shop screen or on the front page of `/shop`. Right-click the board, or type `/board` again, for the game menu. **Go home** is in there too. The picture is drawn from a real game, with the signs enlarged.
+
+- **Your turn:** roll the two big dice and your piece walks around the 36 spaces. Passing Home Port pays $250. Doubles go again, but three in a row sends you to the Brig.
+- **Buying:** land on a place nobody owns to buy it, or send it to auction for everyone to bid on. After that, anyone who lands there pays the owner rent.
+- **Building:** own all 3 places in a district and the rent doubles. Then you can add up to 4 cabins on each, and a tower after that.
+- **Ferries and works:** the 3 ferries charge more the more of them you own. The 2 works charge by the dice.
+- **Trading:** on your turn, offer any places and cash to another player. Computer players say yes to good offers.
+- **Bottles** hold a surprise, good or bad. **Tolls** cost money. The **Storm** blows you to the Brig.
+- **The Brig:** roll doubles, use a favor or pay $75 to get out. After the third try you have to pay.
+- **Short of money?** Sell buildings or pawn places under **All spaces**. If that isn't enough you're out, and whoever you owe gets everything.
+- **Winning:** be the last one left, or be worth the most when someone ends the game early.
+
+One game runs at a time on a server, and it's saved when the server stops. If a player goes offline while others play, the computer takes their turns after 30 seconds.
 
 ## Emerald Pyramid Mansion
 

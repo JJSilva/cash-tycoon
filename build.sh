@@ -15,5 +15,6 @@ cp="$(find "$PWD/build/paper/libraries" "$PWD/build/paper/versions" -name '*.jar
 "${bin}javac" --release 25 -cp "$cp:build/classes" -d build/test test/*.java
 "${bin}java" -cp "$cp:build/classes:build/test" cashtycoon.RulesTest
 "${bin}java" -cp "$cp:build/classes:build/test" cashtycoon.WalkTest
+"${bin}java" -cp "$cp:build/classes:build/test" cashtycoon.BaronsTest
 "${bin}jar" --create --file "build/CashTycoon-$version.jar" -C build/classes . -C resources .
 echo "Built build/CashTycoon-$version.jar"

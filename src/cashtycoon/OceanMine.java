@@ -20,7 +20,7 @@ import org.bukkit.event.player.*;
 final class OceanMine implements Listener {
     static final int SIDE = 20, BLOCKS = SIDE * SIDE * SIDE, DOCK = 62; // the dock is level with the water
     private static final int EDGE = 4, APART = 512;
-    private static final String WORLD = "cashtycoon_ocean";
+    static final String WORLD = "cashtycoon_ocean";
 
     private final CashTycoon plugin;
     /** Each buyer's place in the row of blocks. */
@@ -39,7 +39,7 @@ final class OceanMine implements Listener {
     // ---- the sea ----
 
     static boolean in(World w) { return w.getName().equals(WORLD); }
-    private static World world() {
+    static World world() {
         World w = Bukkit.getWorld(WORLD);
         if (w != null) return w;
         w = new WorldCreator(WORLD).type(WorldType.FLAT).generateStructures(false).generatorSettings("""

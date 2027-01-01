@@ -27,7 +27,7 @@ final class Shop implements Listener {
     /** What you get, or null for a trip to an ocean mine, how it looks in the menu, and whether it needs a second click because it is a big purchase. */
     record Offer(ItemStack goods, ItemStack icon, String name, long price, List<String> about, boolean confirm) {}
 
-    private static final int MINE = 13, HOME = 20, OCEAN = 24, PAGE = 45, BACK = 45, PREVIOUS = 48, CASH = 49, NEXT = 50, CLOSE = 53;
+    private static final int MINE = 13, HOME = 20, OCEAN = 24, BOARD = 26, PAGE = 45, BACK = 45, PREVIOUS = 48, CASH = 49, NEXT = 50, CLOSE = 53;
 
     /** An open menu. No section means the front page. */
     private static final class Menu implements InventoryHolder {
@@ -169,6 +169,7 @@ final class Shop implements Listener {
             m.inv.setItem(MINE, icon(new ItemStack(Material.CHEST), "My Buildings", NamedTextColor.AQUA, List.of("Move or delete one")));
             m.inv.setItem(HOME, icon(new ItemStack(Material.RED_BED), "Go to My Base", NamedTextColor.AQUA, List.of(b == null ? "Claim a base first" : "Click to go home")));
             m.inv.setItem(OCEAN, icon(new ItemStack(Material.HEART_OF_THE_SEA), "Go to My Ocean Mine", NamedTextColor.AQUA, List.of(plugin.oceanMine.has(p) ? "Click to go back to it, free" : "Buy one under Mining first")));
+            m.inv.setItem(BOARD, icon(new ItemStack(Material.FILLED_MAP), "Play Block Barons", NamedTextColor.AQUA, List.of("A board game out at sea, free")));
             m.inv.setItem(22, cash);
             return;
         }
@@ -203,6 +204,7 @@ final class Shop implements Listener {
             for (Section s : Section.values()) if (slot == frontSlot(s)) later(p, m, () -> open(p, s));
             if (slot == MINE) later(p, m, () -> p.performCommand("shop mine"));
             if (slot == HOME) later(p, m, () -> { p.closeInventory(); plugin.goHome(p); });
+            if (slot == BOARD) later(p, m, () -> { p.closeInventory(); plugin.barons.visit(p); });
             if (slot == OCEAN) later(p, m, () -> { p.closeInventory(); plugin.oceanMine.visit(p); });
             return;
         }
