@@ -30,6 +30,8 @@ public final class PauseMenu implements PluginBootstrap {
                 buttons.add(ActionButton.builder(Component.text(s.title)).width(150)
                         .action(DialogAction.staticAction(ClickEvent.runCommand("/shop " + s.name().toLowerCase(Locale.ROOT)))).build());
             buttons.add(ActionButton.builder(Component.text("My Buildings")).width(150).action(DialogAction.staticAction(ClickEvent.runCommand("/shop mine"))).build());
+            buttons.add(ActionButton.builder(Component.text("Go to My Base", NamedTextColor.AQUA)).width(150).action(DialogAction.staticAction(ClickEvent.runCommand("/tycoon home"))).build());
+            buttons.add(ActionButton.builder(Component.text("Go to My Ocean Mine", NamedTextColor.AQUA)).width(150).action(DialogAction.staticAction(ClickEvent.runCommand("/tycoon ocean"))).build());
             b.base(DialogBase.builder(Component.text("Cash Tycoon Shop", NamedTextColor.GOLD))
                             .externalTitle(Component.text("Shop", NamedTextColor.GREEN))
                             .body(List.of(DialogBody.plainMessage(Component.text("Spend the cash you've collected at your base"))))

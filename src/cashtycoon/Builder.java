@@ -193,6 +193,7 @@ final class Builder implements Listener {
     private static final String LOADING = "Loading the land here. Give it a few seconds.";
     /** Why it can't go here, or null if it can. */
     String problem(Site s, Placed moving) {
+        if (OceanMine.in(s.world)) return "You can't build out here.";
         if (s.y + s.plan.bottom() <= s.world.getMinHeight()) return "The ground isn't deep enough here.";
         if (s.y + s.plan.height() >= s.world.getMaxHeight()) return "It would be too tall here.";
         if (plugin.touchesBase(s.world.getName(), s.x, s.z, s.x + s.wide() - 1, s.z + s.deep() - 1, s.y + s.plan.height())) return "It would touch a tycoon base or velodrome.";

@@ -109,3 +109,14 @@ levels:
     - Slime SLIME_BLOCK SLIME_BALL
     - Coal COAL_BLOCK COAL
     - Netherite NETHERITE_BLOCK NETHERITE_INGOT
+
+# --- Ocean mine ---
+# The 20x20x20 block of ore (8,000 blocks) that the shop's Ocean Ore Mine takes you to.
+# amount is how many are hidden in each new block, and pays is the cash for mining one.
+# The filler takes up the rest, and pays nothing.
+ocean-mine:
+  filler: STONE
+  ores:
+    - { block: COAL_ORE, amount: 1600, pays: 10000 }
+    - { block: IRON_ORE, amount: 400, pays: 100000 }
+    - { block: DIAMOND_ORE, amount: 40, pays: 1000000 }

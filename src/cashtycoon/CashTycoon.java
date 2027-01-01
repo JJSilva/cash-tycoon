@@ -34,6 +34,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
     private final MyBuildings mine = new MyBuildings(this);
     final Builder builder = new Builder(this);
     private final Vehicles vehicles = new Vehicles(this);
+    final OceanMine oceanMine = new OceanMine(this);
 
     private void useShop(java.util.function.Consumer<String> problem) throws Exception {
         File folder = new File(getDataFolder(), "custom");
@@ -45,7 +46,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
     @Override public void onEnable() {
         saveDefaultConfig();
         try {
-            addLevelsToOldConfig();
+            addNewSectionsToOldConfig();
             settings = readSettings();
             settings.warnings().forEach(getLogger()::warning);
             if (!shopFile().exists()) saveResource("shop.yml", false); else addNewThingsToOldShop();
@@ -58,7 +59,8 @@ public final class CashTycoon extends JavaPlugin implements Listener {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        for (Listener l : List.of(this, shop, mine, builder, vehicles, bikes)) getServer().getPluginManager().registerEvents(l, this);
+        for (Listener l : List.of(this, shop, mine, builder, vehicles, bikes, oceanMine)) getServer().getPluginManager().registerEvents(l, this);
+        oceanMine.start();
         registerCommand("tycoon", "Cash Tycoon commands", new BasicCommand() {
             @Override public void execute(CommandSourceStack from, String[] a) { command(from.getSender(), a); }
             @Override public Collection<String> suggest(CommandSourceStack from, String[] a) { return complete(from.getSender(), a); }
@@ -96,17 +98,19 @@ public final class CashTycoon extends JavaPlugin implements Listener {
 
     // ---- settings and saving ----
 
-    /** Configs from before levels existed get the new section added at the end; everything else stays as edited. */
-    private void addLevelsToOldConfig() throws Exception {
-        File f = new File(getDataFolder(), "config.yml");
-        YamlConfiguration c = new YamlConfiguration();
-        c.load(f);
-        if (c.contains("levels")) return;
-        try (InputStream in = getResource("config.yml")) {
-            String text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-            Files.writeString(f.toPath(), "\n\n" + text.substring(text.indexOf("# --- Levels ---")), StandardOpenOption.APPEND);
+    /** Older configs get each section they don't have yet added at the end; everything else stays as edited. */
+    private void addNewSectionsToOldConfig() throws Exception {
+        Path f = new File(getDataFolder(), "config.yml").toPath();
+        String ours;
+        try (InputStream in = getResource("config.yml")) { ours = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8); }
+        int levels = ours.indexOf("# --- Levels ---"), ocean = ours.indexOf("# --- Ocean mine ---");
+        for (var add : List.of(Map.entry("levels", ours.substring(levels, ocean)), Map.entry("ocean-mine", ours.substring(ocean)))) {
+            YamlConfiguration c = new YamlConfiguration();
+            c.load(f.toFile());
+            if (c.contains(add.getKey())) continue;
+            Files.writeString(f, "\n\n" + add.getValue(), StandardOpenOption.APPEND);
+            getLogger().info("Added the new " + add.getKey() + " section to config.yml");
         }
-        getLogger().info("Added the new levels section to config.yml");
     }
 
     /** Older shops get each new thing once. After that it's up to whoever edits the file. */
@@ -118,7 +122,9 @@ public final class CashTycoon extends JavaPlugin implements Listener {
         List<String> added = new ArrayList<>();
         for (String thing : NEW_IN_SHOP) {
             String[] at = thing.split("\\.");
-            String more = d.getStringList("added-to-shop").contains(thing) || at[1].equals("velodrome") && d.getBoolean("velodrome-in-shop") ? null : Shop.with(text, at[0], at[1], ours.getLong(thing));
+            String more = d.getStringList("added-to-shop").contains(thing) || at[1].equals("velodrome") && d.getBoolean("velodrome-in-shop") ? null
+                    : at[0].equals("mining") && !text.matches("(?s)(.*\\n)?mining:.*") ? text.stripTrailing() + "\n\n# Trips to places where you mine for cash. What the ores pay is in config.yml\nmining:\n  " + at[1] + ": " + ours.getLong(thing) + "\n"
+                    : Shop.with(text, at[0], at[1], ours.getLong(thing));
             if (more != null) { text = more; added.add(at[1]); }
         }
         if (added.isEmpty()) return;
@@ -128,7 +134,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
         Files.move(tmp, shopFile().toPath(), StandardCopyOption.REPLACE_EXISTING);
         getLogger().info("Added to shop.yml: " + String.join(", ", added));
     }
-    private static final List<String> NEW_IN_SHOP = List.of("buildings.velodrome", "vehicles.motorcycle", "vehicles.car", "vehicles.monstertruck", "vehicles.sportscar", "buildings.emeraldmansion");
+    private static final List<String> NEW_IN_SHOP = List.of("buildings.velodrome", "vehicles.motorcycle", "vehicles.car", "vehicles.monstertruck", "vehicles.sportscar", "buildings.emeraldmansion", "mining.oceanmine");
 
     private Settings readSettings() throws Exception {
         YamlConfiguration c = new YamlConfiguration();
@@ -157,6 +163,12 @@ public final class CashTycoon extends JavaPlugin implements Listener {
             Material m = Material.matchMaterial(k.item());
             if (m == null || !m.isItem() || m.isAir()) throw new IllegalArgumentException("levels.looks: unknown item " + k.item());
         }
+        List<String> mined = new ArrayList<>(List.of(s.ocean().filler()));
+        s.ocean().ores().forEach(o -> mined.add(o.block()));
+        for (String b : mined) {
+            Material m = Material.getMaterial(b);
+            if (m == null || !m.isBlock() || !m.isSolid() || m.hasGravity()) throw new IllegalArgumentException("ocean-mine: " + b + " is not a solid block that stays put");
+        }
         return s;
     }
     private static String blockName(String s) { return s.toLowerCase(Locale.ROOT); }
@@ -175,6 +187,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
             v.built = c.getBoolean("built");
             velodromes.put(id, v);
         }
+        oceanMine.load(d.getConfigurationSection("ocean-mines"));
         ConfigurationSection all = d.getConfigurationSection("bases");
         if (all == null) return;
         for (String id : all.getKeys(false)) {
@@ -205,6 +218,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
             c.set("level", b.level); c.set("level-droppers", b.levelDroppers); c.set("overdrives", b.boosts);
         }
         d.set("added-to-shop", NEW_IN_SHOP);
+        oceanMine.save(d.createSection("ocean-mines"));
         for (Velodrome v : velodromes.values()) if (!v.bought) {
             ConfigurationSection c = d.createSection("velodromes." + v.id);
             c.set("world", v.world); c.set("x", v.x); c.set("y", v.y); c.set("z", v.z); c.set("built", v.built);
@@ -395,6 +409,9 @@ public final class CashTycoon extends JavaPlugin implements Listener {
     /** One from the shop is ready to ride, or is about to be moved or deleted. */
     void openTrack(Velodrome v) { v.built = true; velodromes.put(v.id, v); }
     void closeTrack(String id) { Velodrome v = velodromes.remove(id); if (v != null) bikes.remove(v); }
+    Settings.Ocean ocean() { return settings.ocean(); }
+    /** Something to save within the next minute. */
+    void changed() { dirty = true; }
     boolean turnCamera() { return settings.turnCamera(); }
 
     /** A velodrome is about 200,000 blocks, so it goes up a little each tick instead of freezing the server. */
@@ -434,6 +451,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
         Location at = place(s, a, 3, a.length - (force ? 1 : 0), "/tycoon create <name> velodrome");
         if (at == null) return;
         World w = at.getWorld();
+        if (OceanMine.in(w)) { say(s, "Velodromes can't go in the ocean world.", NamedTextColor.RED); return; }
         Velodrome v = new Velodrome(a[1].toLowerCase(Locale.ROOT), w.getName(), at.getBlockX(), at.getBlockY(), at.getBlockZ());
         if (v.y < w.getMinHeight() || v.y + Velodrome.TOP >= w.getMaxHeight()) { say(s, "Too high or too low here.", NamedTextColor.RED); return; }
         if (taken(s, v.id)) return;
@@ -637,10 +655,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
         }
         switch (sub) {
             case "home" -> {
-                Base b = s instanceof Player p ? baseOf(p.getUniqueId()) : null;
-                World w = b == null ? null : getServer().getWorld(b.world);
-                if (w == null) { say(s, "You don't have a base yet.", NamedTextColor.RED); return; }
-                ((Player) s).teleportAsync(at(b, w, settings.claim()).add(0.5, 1, 0.5));
+                if (s instanceof Player p) goHome(p); else say(s, "Only players can go home.", NamedTextColor.RED);
             }
             case "level" -> {
                 Base b = s instanceof Player p ? baseOf(p.getUniqueId()) : null;
@@ -652,6 +667,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
                 goTo((Player) s, b, w, n);
             }
             case "ride" -> rideBike(s, a);
+            case "ocean" -> { if (s instanceof Player p) oceanMine.visit(p); else say(s, "Only players can go there.", NamedTextColor.RED); }
             case "adopt" -> {
                 if (!(s instanceof Player p)) { say(s, "Join the game and look at a building to use this.", NamedTextColor.RED); return; }
                 Player owner = a.length < 2 ? p : getServer().getPlayerExact(a[1]);
@@ -723,9 +739,20 @@ public final class CashTycoon extends JavaPlugin implements Listener {
                 say(s, "/tycoon home - go to your base", NamedTextColor.YELLOW);
                 say(s, "/tycoon level <number> - go to one of your levels", NamedTextColor.YELLOW);
                 say(s, "/tycoon ride - ride a bike at the velodrome", NamedTextColor.YELLOW);
+                say(s, "/tycoon ocean - go back to your ocean mine", NamedTextColor.YELLOW);
                 if (admin) say(s, "Admin: create <name>, create <name> velodrome, list, reset <base>, redraw <base>, delete <base>, give <player> <amount>, deed <building> [player], adopt [player], reload", NamedTextColor.YELLOW);
             }
         }
+    }
+
+    void goHome(Player p) {
+        Base b = baseOf(p.getUniqueId());
+        World w = b == null ? null : getServer().getWorld(b.world);
+        if (w == null) { say(p, "You don't have a base yet.", NamedTextColor.RED); return; }
+        p.leaveVehicle();
+        p.eject();
+        p.setFallDistance(0);
+        p.teleportAsync(at(b, w, settings.claim()).add(0.5, 1, 0.5));
     }
 
     private void create(CommandSender s, String[] a) {
@@ -734,6 +761,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
         Location at = place(s, a, 2, a.length - (force ? 1 : 0), "/tycoon create <name>");
         if (at == null) return;
         World w = at.getWorld();
+        if (OceanMine.in(w)) { say(s, "Bases can't go in the ocean world.", NamedTextColor.RED); return; }
         int x = at.getBlockX(), y = at.getBlockY(), z = at.getBlockZ();
         if (y < w.getMinHeight() || y + Settings.HEIGHT >= w.getMaxHeight()) { say(s, "Too high or too low here.", NamedTextColor.RED); return; }
         Base b = new Base(a[1].toLowerCase(Locale.ROOT), w.getName(), x, y, z);
@@ -772,7 +800,7 @@ public final class CashTycoon extends JavaPlugin implements Listener {
         if (a.length == 0) a = new String[] {""};
         boolean admin = s.hasPermission("tycoon.admin");
         Collection<String> options = List.of();
-        if (a.length == 1) options = admin ? List.of("home", "help", "level", "ride", "create", "list", "reset", "redraw", "delete", "give", "deed", "adopt", "reload") : List.of("home", "help", "level", "ride");
+        if (a.length == 1) options = admin ? List.of("home", "help", "level", "ride", "ocean", "create", "list", "reset", "redraw", "delete", "give", "deed", "adopt", "reload") : List.of("home", "help", "level", "ride", "ocean");
         else if (a.length == 2 && admin && Set.of("reset", "redraw", "delete").contains(a[0])) { Set<String> names = new TreeSet<>(bases.keySet()); velodromes.values().forEach(v -> { if (!v.bought) names.add(v.id); }); options = names; }
         else if (a.length == 2 && a[0].equals("ride")) options = velodromes.keySet();
         else if (a.length == 3 && admin && a[0].equals("create")) options = List.of("velodrome", "force");

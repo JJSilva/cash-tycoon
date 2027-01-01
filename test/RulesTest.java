@@ -119,6 +119,17 @@ public class RulesTest {
             }
         }
         check(Shop.with("houses:\n  tent: 5\n", "buildings", "velodrome", 9) == null && Shop.with("buildings: {}\n", "buildings", "velodrome", 9) == null, "leaving an unusual shop alone");
+        YamlConfiguration conf = new YamlConfiguration(); conf.load(new File("resources/config.yml"));
+        Settings.Ocean sea = Settings.load(conf).ocean();
+        check(sea.pays("DIAMOND_ORE") == 1_000_000 && sea.pays("IRON_ORE") == 100_000 && sea.pays("COAL_ORE") == 10_000 && sea.pays("STONE") == 0, "what ores pay");
+        List<String> mix = OceanMine.mix(sea, new Random(1));
+        check(mix.size() == 8000 && sea.filler().equals("STONE"), "an ocean mine is full");
+        for (Settings.Ore o : sea.ores()) check(Collections.frequency(mix, o.block()) == o.amount(), o.block() + " count");
+        System.out.println("a whole ocean mine pays $" + sea.ores().stream().mapToLong(o -> o.amount() * o.pays()).sum());
+        check(OceanMine.inside(0, -10, 63, -10) && OceanMine.inside(0, 9, 82, 9) && !OceanMine.inside(0, 9, 62, 9) && !OceanMine.inside(0, 10, 70, 0) && !OceanMine.inside(1, 0, 70, 0) && OceanMine.inside(1, 512, 70, 0), "whose ore is whose");
+        rejects("ocean-mine", null, "missing"); rejects("ocean-mine.filler", "coal_ore", "twice");
+        rejects("ocean-mine.ores", List.of(Map.of("block", "COAL_ORE", "amount", 8001, "pays", 1)), "whole number");
+        rejects("ocean-mine.ores", List.of(Map.of("block", "COAL_ORE", "amount", 8000, "pays", 1), Map.of("block", "IRON_ORE", "amount", 1, "pays", 1)), "more than 8000");
         Cells few = new Cells(3, 2); Canvas.Cell low = new Canvas.Cell(2, -1, 1), high = new Canvas.Cell(0, 5, 0);
         few.put(high, "stone"); few.put(low, "dirt"); few.put(low, "sand");
         check(few.size() == 2 && few.get(low).equals("sand") && few.at(3, -1, 1) == null && few.at(0, 9, 0) == null && List.copyOf(few.keySet()).equals(List.of(low, high)), "blocks are kept bottom first");

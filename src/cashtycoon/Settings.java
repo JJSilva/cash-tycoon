@@ -5,7 +5,7 @@ import org.bukkit.configuration.ConfigurationSection;
 
 /** Config, parsed and checked up front so a typo is reported instead of breaking the game. */
 record Settings(long startingCash, boolean pvp, String floor, Pos claim, Pos collector, Map<String, Upgrade> upgrades,
-                Levels levels, boolean turnCamera, List<String> warnings) {
+                Levels levels, Ocean ocean, boolean turnCamera, List<String> warnings) {
     static final int HALF = 10, HEIGHT = 8;
 
     record Pos(int x, int y, int z) {
@@ -33,6 +33,12 @@ record Settings(long startingCash, boolean pvp, String floor, Pos claim, Pos col
                   List<String> floors, List<Slot> slots, List<Look> looks) {
         Look look(int level, int i) { return looks.get(((level - 2) * slots.size() + i) % looks.size()); }
         String floor(int level) { return floors.get((level - 2) % floors.size()); }
+    }
+
+    /** How many of a block are in an ocean mine, and what each one pays. */
+    record Ore(String block, int amount, long pays) {}
+    record Ocean(String filler, List<Ore> ores) {
+        long pays(String block) { for (Ore o : ores) if (o.block.equals(block)) return o.pays; return 0; }
     }
 
     static Settings load(ConfigurationSection c) {
@@ -96,7 +102,7 @@ record Settings(long startingCash, boolean pvp, String floor, Pos claim, Pos col
         });
         return new Settings(number(c, "starting-cash", "config"), c.getBoolean("pvp-in-bases"),
                 c.getString("floor", "SMOOTH_STONE"), claim, collector, Collections.unmodifiableMap(ups),
-                levels, c.getBoolean("velodrome-turn-camera", true), warnings);
+                levels, ocean(c.getConfigurationSection("ocean-mine")), c.getBoolean("velodrome-turn-camera", true), warnings);
     }
 
     private static Levels levels(ConfigurationSection c) {
@@ -120,6 +126,22 @@ record Settings(long startingCash, boolean pvp, String floor, Pos claim, Pos col
         return new Levels(number(c, "floor-price", "levels"), growth(c, "price-growth"), growth(c, "income-growth"),
                 pad(c.getString("next-level-pad"), "levels.next-level-pad"), pad(c.getString("elevator-pad"), "levels.elevator-pad"),
                 c.getString("walls", "GLASS"), List.copyOf(floors), List.copyOf(slots), List.copyOf(looks));
+    }
+    private static Ocean ocean(ConfigurationSection c) {
+        if (c == null) throw new IllegalArgumentException("ocean-mine: section is missing");
+        String filler = c.getString("filler", "STONE").toUpperCase(Locale.ROOT);
+        List<Ore> ores = new ArrayList<>();
+        int total = 0;
+        for (Map<?, ?> m : c.getMapList("ores")) {
+            String block = String.valueOf(m.get("block")).toUpperCase(Locale.ROOT);
+            if (!(m.get("amount") instanceof Integer n) || n < 0 || n > OceanMine.BLOCKS || !(m.get("pays") instanceof Integer || m.get("pays") instanceof Long) || ((Number) m.get("pays")).longValue() < 0)
+                throw new IllegalArgumentException("ocean-mine.ores: each needs a block, and a whole number amount and pays, got " + m);
+            if (block.equals(filler) || ores.stream().anyMatch(o -> o.block.equals(block))) throw new IllegalArgumentException("ocean-mine: " + block + " is there twice");
+            ores.add(new Ore(block, n, ((Number) m.get("pays")).longValue()));
+            total += n;
+            if (total > OceanMine.BLOCKS) throw new IllegalArgumentException("ocean-mine.ores: the amounts add up to more than " + OceanMine.BLOCKS);
+        }
+        return new Ocean(filler, List.copyOf(ores));
     }
     private static double growth(ConfigurationSection c, String key) {
         double g = c.getDouble(key, -1);

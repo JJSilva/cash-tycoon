@@ -32,6 +32,7 @@ They all loaded together, but playing from Bedrock Edition hasn't been tested.
 - `/tycoon home`: go back to your base
 - `/tycoon level <number>`: go to one of your levels
 - `/tycoon ride`: ride a bike at the [velodrome](#velodrome)
+- `/tycoon ocean`: go back to your [ocean mine](#ocean-ore-mine)
 
 Bases earn only while their owner is online. Progress is saved.
 
@@ -61,6 +62,7 @@ Press **Escape** and click **Shop**, or type `/shop`. It spends the cash you've 
 | Houses | 20 houses, from a $500 tent to a $1M villa |
 | Forts & Mansions | 17 big builds, from a $5,000 watchtower to a $100M [emerald pyramid](#emerald-pyramid-mansion), including a [velodrome](#velodrome) you can ride in |
 | Vehicles | Motorcycle, car, sports car, monster truck, jet ski, submarine, helicopter and airplane |
+| Mining | A trip to an [ocean ore mine](#ocean-ore-mine), where ores pay cash |
 
 **Buildings:** hold the deed and an outline shows where it will go. Green means it fits. Right-click to build, with the front facing you. It won't build over a tycoon base, a velodrome or other blocks in the way. A finished building is ordinary blocks, so other players can break it unless you protect it, for example with WorldGuard.
 
@@ -109,6 +111,28 @@ No water on your map? The shop also sells a Jet Ski Lake and a Submarine Tank.
 
 **Bedrock and PlayStation players** (through Geyser) should type `/shop`, because the pause menu button is for Java Edition. Geyser doesn't show the vehicle models, so they'll see a minecart with a colored block in it. This comes from reading Geyser's code and hasn't been tried on a console.
 
+## Ocean Ore Mine
+
+![The ocean ore mine, with a handwritten note that it pays $96 million in all](docs/ocean-mine.jpg)
+
+Buy it in the Shop under **Mining** for $25M, and it takes you straight to a 20x20x20 block of ore in the middle of the ocean. Every ore you mine goes straight to your cash. **Bring a pickaxe.**
+
+| Block | Pays | In each mine |
+|---|---|---|
+| Diamond ore | $1,000,000 | 40 |
+| Iron ore | $100,000 | 400 |
+| Coal ore | $10,000 | 1,600 |
+| Stone | $0 | 5,960 |
+
+A whole mine pays $96M. The blocks don't drop items, because they pay cash instead.
+
+- It's your own block, and nobody else can mine it. Ladders on two sides go to the top, and falling doesn't hurt.
+- **Going back and forth is free.** The pause menu's Shop screen and the front page of `/shop` both have **Go to My Base** and **Go to My Ocean Mine** buttons. `/tycoon home` and `/tycoon ocean` do the same.
+- Buying another one replaces your old block with a fresh one, including anything you hadn't mined.
+- The ocean is a separate world called `cashtycoon_ocean`, made the first time someone buys a trip. Your own map isn't touched. Nothing can be built there.
+
+Change the payouts, the amounts or the kinds of ore under `ocean-mine` in `config.yml`, and the price in `shop.yml`.
+
 ## Emerald Pyramid Mansion
 
 ![The pyramid from the front corner](docs/pyramid.png)
@@ -156,7 +180,7 @@ Laps are timed from the finish line, and your best is kept until you get off. Yo
 3. Stand in an open area and run `/tycoon create base1`. A 21x21 base is built around you.
 4. Make more bases with centers at least 21 blocks apart. Keep the sky above them clear, because levels build upward.
 
-**Updating from an older version:** stop the server, replace the old jar and start it again. Progress is kept, and the new settings are added to the end of your `config.yml`. The velodrome, the four road vehicles and the emerald pyramid are added to your `shop.yml` once; change their prices or remove them there.
+**Updating from an older version:** stop the server, replace the old jar and start it again. Progress is kept, and new settings are added to the end of your `config.yml`. The velodrome, the four road vehicles, the emerald pyramid and the ocean mine are added to your `shop.yml` once; change their prices or remove them there.
 
 ## Admin commands
 

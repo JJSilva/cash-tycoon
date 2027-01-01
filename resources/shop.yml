@@ -149,3 +149,7 @@ vehicles:
   sportscar: 1500000
   helicopter: 2000000
   airplane: 5000000
+
+# Trips to places where you mine for cash. What the ores pay is in config.yml
+mining:
+  oceanmine: 25000000

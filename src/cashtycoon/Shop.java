@@ -18,15 +18,16 @@ import org.bukkit.persistence.PersistentDataType;
 final class Shop implements Listener {
     enum Section {
         FOOD("Food", Material.COOKED_BEEF), WEAPONS("Weapons & Armor", Material.DIAMOND_SWORD), BLOCKS("Blocks", Material.BRICKS),
-        HOUSES("Houses", Material.OAK_DOOR), BUILDINGS("Forts & Mansions", Material.STONE_BRICKS), VEHICLES("Vehicles", Material.MINECART);
+        HOUSES("Houses", Material.OAK_DOOR), BUILDINGS("Forts & Mansions", Material.STONE_BRICKS), VEHICLES("Vehicles", Material.MINECART),
+        MINING("Mining", Material.DIAMOND_PICKAXE);
         final String title; final Material icon;
         Section(String title, Material icon) { this.title = title; this.icon = icon; }
         static Section of(String s) { try { return valueOf(s.toUpperCase(Locale.ROOT)); } catch (IllegalArgumentException e) { return null; } }
     }
-    /** What you get, how it looks in the menu, and whether it needs a second click because it is a big purchase. */
+    /** What you get, or null for a trip to an ocean mine, how it looks in the menu, and whether it needs a second click because it is a big purchase. */
     record Offer(ItemStack goods, ItemStack icon, String name, long price, List<String> about, boolean confirm) {}
 
-    private static final int MINE = 13, PAGE = 45, BACK = 45, PREVIOUS = 48, CASH = 49, NEXT = 50, CLOSE = 53;
+    private static final int MINE = 13, HOME = 20, OCEAN = 24, PAGE = 45, BACK = 45, PREVIOUS = 48, CASH = 49, NEXT = 50, CLOSE = 53;
 
     /** An open menu. No section means the front page. */
     private static final class Menu implements InventoryHolder {
@@ -55,7 +56,7 @@ final class Shop implements Listener {
                 ConfigurationSection prices = c.getConfigurationSection(key);
                 if (prices != null) for (String id : prices.getKeys(false)) {
                     long price = price(prices.get(id), key + "." + id);
-                    list.add(s == Section.VEHICLES ? vehicle(id, price) : building(id, price, key));
+                    list.add(s == Section.MINING ? trip(id, price) : s == Section.VEHICLES ? vehicle(id, price) : building(id, price, key));
                 }
             }
             if (s == Section.HOUSES || s == Section.BUILDINGS)
@@ -128,6 +129,11 @@ final class Shop implements Listener {
         if (k == null) throw new IllegalArgumentException("shop.yml vehicles: there is no vehicle called " + id);
         return new Offer(Vehicles.item(k), new ItemStack(k.icon), k.title, price, k.help, true);
     }
+    private static Offer trip(String id, long price) {
+        if (!id.equals("oceanmine")) throw new IllegalArgumentException("shop.yml mining: there is no trip called " + id);
+        return new Offer(null, new ItemStack(Material.DIAMOND_ORE), "Ocean Ore Mine", price, List.of("Takes you to a 20 x 20 x 20 block of ore", "in the middle of the ocean", "Every ore you mine pays cash",
+                "Bring a pickaxe!", "Buying again replaces your old one"), true);
+    }
     /** An item that stands for something bigger. */
     static ItemStack token(Material type, String name, NamespacedKey key, String value, String... lore) {
         ItemStack i = new ItemStack(type);
@@ -161,6 +167,8 @@ final class Shop implements Listener {
         if (m.section == null) {
             for (Section s : Section.values()) m.inv.setItem(frontSlot(s), icon(new ItemStack(s.icon), s.title, NamedTextColor.GOLD, List.of("Click to look")));
             m.inv.setItem(MINE, icon(new ItemStack(Material.CHEST), "My Buildings", NamedTextColor.AQUA, List.of("Move or delete one")));
+            m.inv.setItem(HOME, icon(new ItemStack(Material.RED_BED), "Go to My Base", NamedTextColor.AQUA, List.of(b == null ? "Claim a base first" : "Click to go home")));
+            m.inv.setItem(OCEAN, icon(new ItemStack(Material.HEART_OF_THE_SEA), "Go to My Ocean Mine", NamedTextColor.AQUA, List.of(plugin.oceanMine.has(p) ? "Click to go back to it, free" : "Buy one under Mining first")));
             m.inv.setItem(22, cash);
             return;
         }
@@ -183,7 +191,7 @@ final class Shop implements Listener {
         if (m.page > 0) m.inv.setItem(PREVIOUS, icon(new ItemStack(Material.SPECTRAL_ARROW), "Previous page", NamedTextColor.WHITE, List.of()));
         if ((m.page + 1) * PAGE < all.size()) m.inv.setItem(NEXT, icon(new ItemStack(Material.SPECTRAL_ARROW), "Next page", NamedTextColor.WHITE, List.of()));
     }
-    private static int frontSlot(Section s) { return 10 + s.ordinal() + (s.ordinal() > 2 ? 1 : 0); }
+    private static int frontSlot(Section s) { return s == Section.MINING ? 4 : 10 + s.ordinal() + (s.ordinal() > 2 ? 1 : 0); }
 
     @EventHandler public void onDrag(InventoryDragEvent e) { if (e.getInventory().getHolder(false) instanceof Menu) e.setCancelled(true); }
     @EventHandler public void onClick(InventoryClickEvent e) {
@@ -194,6 +202,8 @@ final class Shop implements Listener {
         if (m.section == null) {
             for (Section s : Section.values()) if (slot == frontSlot(s)) later(p, m, () -> open(p, s));
             if (slot == MINE) later(p, m, () -> p.performCommand("shop mine"));
+            if (slot == HOME) later(p, m, () -> { p.closeInventory(); plugin.goHome(p); });
+            if (slot == OCEAN) later(p, m, () -> { p.closeInventory(); plugin.oceanMine.visit(p); });
             return;
         }
         List<Offer> all = offers.get(m.section);
@@ -221,6 +231,7 @@ final class Shop implements Listener {
         Base b = plugin.baseOf(p.getUniqueId());
         String no = b == null ? "Claim a base first, so you can earn some cash."
                 : b.cash < o.price ? o.name + " costs $" + CashTycoon.money(o.price) + ". You need $" + CashTycoon.money(o.price - b.cash) + " more."
+                : o.goods == null ? plugin.oceanMine.busy(p) ? "You're already on your way." : null
                 : !fits(p, o.goods) ? "Your inventory is full." : null;
         if (no == null) return true;
         CashTycoon.say(p, no, NamedTextColor.RED);
@@ -234,7 +245,13 @@ final class Shop implements Listener {
         return room >= goods.getAmount();
     }
     private void buy(Player p, Offer o) {
-        if (!canBuy(p, o) || !plugin.baseOf(p.getUniqueId()).pay(o.price)) return;
+        Base b = plugin.baseOf(p.getUniqueId());
+        if (!canBuy(p, o) || !b.pay(o.price)) return;
+        if (o.goods == null) {
+            CashTycoon.say(p, "Bought " + o.name + " for $" + CashTycoon.money(o.price) + ".", NamedTextColor.GOLD);
+            plugin.oceanMine.buy(p, b, o.price);
+            return;
+        }
         p.getInventory().addItem(o.goods.clone());
         plugin.saveData();
         CashTycoon.say(p, "Bought " + o.name + " for $" + CashTycoon.money(o.price) + "." + (o.confirm ? " Hold it and right-click to use it." : ""), NamedTextColor.GOLD);
@@ -248,7 +265,7 @@ final class Shop implements Listener {
         return i;
     }
     static Component plain(String s, NamedTextColor color) { return Component.text(s, color).decoration(TextDecoration.ITALIC, false); }
-    private static String pretty(Material m) {
+    static String pretty(Material m) {
         StringBuilder b = new StringBuilder();
         for (String w : m.name().toLowerCase(Locale.ROOT).split("_")) b.append(b.isEmpty() ? "" : " ").append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
         return b.toString();
